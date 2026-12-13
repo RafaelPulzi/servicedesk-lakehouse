@@ -2,54 +2,76 @@
 
 Pipeline que transforma chamados de Service Desk em relatório gerencial. O vocabulário abaixo é a linguagem canônica do domínio — as métricas e regras valem tanto para o dado real (sob NDA) quanto para o simulado.
 
+Cada termo traz, entre parênteses, o **código canônico** usado no código, nas colunas e na configuração. O corpo da definição é em pt-BR de propósito: este é o documento de domínio do projeto (ver `docs/adr/`), enquanto código, configuração, README e contrato público são em inglês.
+
 ## Language
 
-**Chamado**:
+**Chamado** (`ticket`):
 Uma solicitação registrada no Service Desk, identificada por `ticket_id`, com categoria, prioridade, técnico responsável e ciclo de vida próprio (aberto → resolvido/cancelado, podendo ser reaberto).
-_Avoid_: ticket, incidente, registro
+_Avoid_: ticket (em pt-BR), incidente, registro
 
-**Versão de chamado**:
+**Versão de chamado** (`ticket_version`):
 O estado de um chamado em um dado momento. Um mesmo `ticket_id` pode aparecer mais de uma vez na origem porque o chamado mudou de estado; a versão mais recente é a válida. Um reenvio idêntico do mesmo evento é só um caso particular disso.
 _Avoid_: duplicata (sugere erro; mudança de estado é comportamento normal da origem)
 
-**Export**:
-A entrega completa da origem em um ciclo: todos os chamados, no estado em que estão naquele momento, com uma data de referência explícita (a data da extração). A origem não entrega deltas. A idade do backlog se mede contra a data de referência do export mais recente.
+**Código canônico** (`canonical code`):
+O valor neutro e estável com que o pipeline nomeia um conceito de domínio (`open`, `in_progress`, `resolved`, `cancelled`), independente de como a origem o escreve. A tradução dos valores da origem para o código canônico é configurada por um mapa e acontece na silver; a bronze preserva os valores como vieram.
+_Avoid_: enum, label, status interno
+
+**Adaptador de origem** (`source adapter`):
+O componente que normaliza uma origem concreta (CSV, Jira, ServiceNow, GLPI) para o contrato de entrada do pipeline. É a única fronteira de integração: quem adota o projeto escreve um adaptador e uma configuração, e não altera o núcleo.
+_Avoid_: conector, extrator, ingestor
+
+**Capacidade do adaptador** (`adapter capability`):
+A garantia que um adaptador declara sobre o que entrega — `full_export` (toda a base a cada entrega) ou `incremental` (apenas o que mudou). Funcionalidades exigem capacidades: a reconstrução de edição só é possível sobre `full_export`.
+_Avoid_: modo, tipo de carga
+
+**Export** (`export`):
+A entrega completa da origem em um ciclo: todos os chamados, no estado em que estão naquele momento, com uma data de referência explícita (a data da extração). É o contrato de entrada do pipeline, garantido pela capacidade `full_export` do adaptador — não uma propriedade de toda origem. A idade do backlog se mede contra a data de referência do export mais recente.
 _Avoid_: carga incremental, delta
 
-**Ciclo**:
-O período de competência do relatório gerencial: um mês. Cada ciclo corresponde a um export da origem e a uma edição do relatório.
+**Ciclo** (`cycle_id`):
+O período de competência do relatório gerencial: um mês. Cada ciclo corresponde a um export da origem e a uma edição do relatório. A conversão de um instante em ciclo tem dono único no código.
 _Avoid_: rodada, sprint
 
-**Edição**:
-O relatório gerencial de um ciclo como foi publicado: derivado somente dos exports conhecidos até a data de referência daquele ciclo. A edição mais recente coincide com a visão atual; edições passadas são reconstruídas a partir da bronze ("como publicado") e gravadas em tabelas gold sufixadas pelo ciclo.
-_Avoid_: snapshot, versão do relatório
-
-**SLA**:
-O prazo máximo de resolução de um chamado, em horas, determinado exclusivamente pela sua prioridade.
-
-**Dentro do SLA**:
-Um chamado *encerrado como resolvido* cujo tempo de resolução não ultrapassou o SLA da sua prioridade. Chamados cancelados e chamados ainda abertos não são "dentro" nem "fora" do SLA: ficam fora do universo da métrica (o aberto ainda não tem resultado).
-_Avoid_: aderente, no prazo
-
-**Competência**:
-O ciclo ao qual um chamado pertence para fins de relatório: o mês da sua **abertura**. Um chamado aberto em janeiro e resolvido em fevereiro pertence ao relatório de janeiro — que por isso pode mudar após o fim do mês.
+**Competência** (`cycle`):
+O ciclo ao qual um chamado pertence para fins de relatório. A âncora é configurável: por padrão o mês da **abertura** do chamado, podendo ser o mês do **encerramento**. Com a âncora padrão, um chamado aberto em janeiro e resolvido em fevereiro pertence ao relatório de janeiro — que por isso pode mudar após o fim do mês.
 _Avoid_: mês de fechamento, período de resolução
 
-**Backlog**:
+**Edição** (`edition`):
+O relatório gerencial de um ciclo como foi publicado: derivado somente dos exports conhecidos até a data de referência daquele ciclo. A edição mais recente coincide com a visão atual; edições passadas são reconstruídas a partir da bronze ("como publicado") e gravadas em tabelas gold sufixadas pelo ciclo. Exige uma origem de capacidade `full_export`.
+_Avoid_: snapshot, versão do relatório
+
+**Política de SLA** (`sla_policy`):
+A regra que determina o prazo de um chamado, resolvida por uma chave composta configurável (prioridade; prioridade × categoria; prioridade × site) com fallback explícito. Distingue o **SLA de resolução** do SLA de **primeira resposta**, e é medida em horas corridas.
+_Avoid_: tabela de SLA, matriz de prazos
+
+**SLA** (`sla_hours`):
+O prazo máximo de resolução de um chamado, em horas, resolvido pela política de SLA.
+
+**Primeira resposta** (`first_response`):
+O tempo entre a abertura do chamado e o primeiro contato do técnico com quem o abriu. Tem prazo próprio na política de SLA, independente do prazo de resolução.
+_Avoid_: primeiro atendimento, TMA inicial
+
+**Dentro do SLA** (`within_sla`):
+Um chamado *encerrado como resolvido* cujo tempo de resolução não ultrapassou o SLA da sua política. Chamados cancelados e chamados ainda abertos não são "dentro" nem "fora" do SLA: ficam fora do universo da métrica (o aberto ainda não tem resultado).
+_Avoid_: aderente, no prazo
+
+**Backlog** (`backlog`):
 Os chamados ainda abertos de um ciclo (ainda sem resolução nem cancelamento). É um indicador do relatório tão importante quanto o volume.
 _Avoid_: pendências, fila
 
-**Chamado cancelado**:
+**Backlog estourado** (`breached_backlog`):
+Os chamados do backlog cuja idade já ultrapassou o SLA da sua política — ainda abertos e já fora do prazo. É o indicador mais acionável do relatório: aponta onde agir antes de o chamado se tornar "fora do SLA".
+_Avoid_: atrasados, vencidos
+
+**Chamado cancelado** (`cancelled`):
 Um chamado encerrado sem resolução (desistência, abertura indevida). Conta no volume total, mas é excluído das métricas de SLA, tempo de resolução e satisfação.
 
-**Reabertura**:
+**Reabertura** (`reopened`):
 Um chamado que foi dado como resolvido e voltou a ficar ativo porque a solução não se sustentou. É um atributo permanente do chamado ("foi reaberto alguma vez"), não um status: um chamado reaberto e resolvido de novo continua contando como reaberto. A taxa de reabertura mede qualidade da resolução, não volume.
 _Avoid_: status "Reaberto"
 
-**Backlog estourado**:
-Os chamados do backlog cuja idade já ultrapassou o SLA da sua prioridade — ainda abertos e já fora do prazo. É o indicador mais acionável do relatório: aponta onde agir antes de o chamado se tornar "fora do SLA".
-_Avoid_: atrasados, vencidos
-
-**Técnico**:
+**Técnico** (`technician`):
 A pessoa do Service Desk responsável pela resolução de um chamado. Unidade de análise das métricas de produtividade.
 _Avoid_: analista, agente, atendente
