@@ -29,6 +29,44 @@ ingestion:
   tickets_per_run: 20000    # chamados simulados ao longo do período
   cycles: 6                 # exports mensais gerados pelo simulador (1 arquivo raw por ciclo)
 
+# Gate de qualidade (ADR 0001, estendido pelo ADR 0003).
+#
+# O gate PARA o pipeline quando uma checagem falha: nenhum relatório é melhor
+# que relatório errado. Cada checagem tem severidade `fail` | `warn` | `off`,
+# e o default de TODAS é `fail` — o bloco abaixo só precisa listar exceções.
+#
+# Dois grupos, e a diferença importa:
+#
+#   * INVARIANTES ESTRUTURAIS — silver_not_empty, ticket_id_unique,
+#     ticket_id_not_null, no_negative_duration, priority_domain, status_domain,
+#     export_date_present. NÃO são rebaixáveis: tentar rebaixá-los é erro de
+#     configuração. Sem eles o relatório não fica divergente do seu modelo,
+#     fica inválido.
+#
+#   * COERÊNCIA DE MODELO — open_without_closure, resolved_with_closure,
+#     cancelled_without_resolution, satisfaction_in_range. Estas descrevem como
+#     a NOSSA origem modela o ciclo de vida, e a sua pode modelar diferente:
+#     muita ferramenta grava duração em chamado cancelado. Rebaixe para `warn`
+#     (reporta e segue) ou `off` (nem roda) conforme o seu caso.
+#
+# Rebaixar exige escrever aqui, em configuração versionada: não existe flag de
+# linha de comando nem modo "ignora erros". A divergência de modelo tem que ser
+# declaração explícita, revisável em code review.
+quality:
+  severity: {}
+  # Exemplo para uma origem que grava duração em cancelado e usa CSAT 0..10:
+  #   severity:
+  #     cancelled_without_resolution: warn
+  #   satisfaction:
+  #     min: 0
+  #     max: 10
+
+  # Faixa válida de satisfação. É parâmetro, não severidade: existe CSAT de
+  # 0 a 10 e existe NPS, e nenhum dos dois é "menos grave" que 1..5.
+  satisfaction:
+    min: 1
+    max: 5
+
 # Tradução dos status da ORIGEM para os códigos canônicos do núcleo.
 #
 # O núcleo não conhece "Aberto" nem "Closed": ele conhece open, in_progress,

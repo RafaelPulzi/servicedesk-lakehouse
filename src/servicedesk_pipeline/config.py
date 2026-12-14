@@ -28,6 +28,7 @@ import yaml
 
 from .cycles import resolve_anchor
 from .domain import load_status_map
+from .quality_checks import QualityConfig, load_quality_config
 from .sla import SlaPolicy, load_policy
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "settings.yaml"
@@ -106,6 +107,12 @@ class Settings:
     def status_map(self) -> dict[str, str]:
         """Mapa valor-da-origem → código canônico de status (ver `domain.py`)."""
         return load_status_map(self.raw.get("status_map"))
+
+    # --- gate de qualidade ------------------------------------------------
+    @property
+    def quality(self) -> QualityConfig:
+        """Severidades do gate e faixa de satisfação (ADR 0003)."""
+        return load_quality_config(self.raw.get("quality"))
 
     # --- competência -----------------------------------------------------
     @property

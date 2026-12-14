@@ -161,11 +161,11 @@ def test_gate_deriva_dominio_de_prioridade_da_politica(spark, settings):
 
     silver = clean(spark.createDataFrame([_row(ticket_id="CH1", priority="P1")]), s)
     resultados = {r.name: r for r in check_silver(silver, s)}
-    assert resultados["dominio_prioridade"].passed is True
+    assert resultados["priority_domain"].passed is True
 
     silver_ruim = clean(spark.createDataFrame([_row(ticket_id="CH1", priority="Alta")]), s)
     resultados = {r.name: r for r in check_silver(silver_ruim, s)}
-    assert resultados["dominio_prioridade"].passed is False
+    assert resultados["priority_domain"].passed is False
 
 
 # --------------------------------------------------------------------------
