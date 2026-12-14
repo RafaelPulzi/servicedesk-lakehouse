@@ -55,7 +55,7 @@ def test_detecta_satisfacao_fora_da_faixa(spark, settings):
     rows[0]["satisfaction_score"] = 9  # inválido
     silver = clean(spark.createDataFrame(rows), settings)
     results = {r.name: r for r in check_silver(silver, settings)}
-    assert results["satisfacao_na_faixa"].passed is False
+    assert results["satisfaction_in_range"].passed is False
 
 
 def test_detecta_prioridade_fora_do_dominio_do_config(spark, settings):
@@ -63,7 +63,7 @@ def test_detecta_prioridade_fora_do_dominio_do_config(spark, settings):
     rows[0]["priority"] = "Urgentíssima"  # não existe em sla_hours
     silver = clean(spark.createDataFrame(rows), settings)
     results = {r.name: r for r in check_silver(silver, settings)}
-    assert results["dominio_prioridade"].passed is False
+    assert results["priority_domain"].passed is False
 
 
 def test_detecta_status_fora_do_dominio(spark, settings):
@@ -71,7 +71,7 @@ def test_detecta_status_fora_do_dominio(spark, settings):
     rows[0]["status"] = "Reaberto"  # reabertura é flag, não status
     silver = clean(spark.createDataFrame(rows), settings)
     results = {r.name: r for r in check_silver(silver, settings)}
-    assert results["dominio_status"].passed is False
+    assert results["status_domain"].passed is False
 
 
 def test_detecta_aberto_com_encerramento(spark, settings):
@@ -79,7 +79,7 @@ def test_detecta_aberto_com_encerramento(spark, settings):
     rows[1]["closed_at"] = "2026-01-12T08:00:00"  # aberto não pode ter closed_at
     silver = clean(spark.createDataFrame(rows), settings)
     results = {r.name: r for r in check_silver(silver, settings)}
-    assert results["aberto_sem_encerramento"].passed is False
+    assert results["open_without_closure"].passed is False
 
 
 def test_detecta_cancelado_com_resolucao(spark, settings):
@@ -87,7 +87,7 @@ def test_detecta_cancelado_com_resolucao(spark, settings):
     rows[2]["resolution_minutes"] = 90  # cancelado não tem resolução
     silver = clean(spark.createDataFrame(rows), settings)
     results = {r.name: r for r in check_silver(silver, settings)}
-    assert results["cancelado_sem_resolucao"].passed is False
+    assert results["cancelled_without_resolution"].passed is False
 
 
 def test_assert_all_levanta_em_falha(spark, settings):

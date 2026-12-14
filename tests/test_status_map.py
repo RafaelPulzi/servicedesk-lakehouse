@@ -107,7 +107,7 @@ def test_gate_aprova_os_dois_vocabularios_de_origem(spark, settings):
         s = _with_status_map(settings, mapa)
         silver = clean(spark.createDataFrame(_quatro_estados(*estados)), s)
         resultados = {r.name: r for r in check_silver(silver, s)}
-        assert resultados["dominio_status"].passed is True, mapa
+        assert resultados["status_domain"].passed is True, mapa
 
 
 # --------------------------------------------------------------------------
@@ -139,7 +139,7 @@ def test_status_nao_mapeado_passa_adiante_e_o_gate_o_nomeia(spark, settings):
     por_id = {r["ticket_id"]: r["status"] for r in silver.collect()}
     assert por_id["CH5"] == "Pendente"  # não virou nulo
 
-    resultado = {r.name: r for r in check_silver(silver, s)}["dominio_status"]
+    resultado = {r.name: r for r in check_silver(silver, s)}["status_domain"]
     assert resultado.passed is False
     assert "Pendente" in resultado.detail
 
