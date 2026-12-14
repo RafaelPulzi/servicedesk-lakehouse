@@ -4,7 +4,7 @@ Fonte única dos domínios de valor compartilhados pelo simulador, pela limpeza
 silver e pelo gate de qualidade — os três precisam concordar sobre o que é um
 status válido, e duplicar o conjunto em cada módulo é divergência esperando
 acontecer. O domínio de prioridades NÃO mora aqui: ele deriva das chaves de
-``sla_hours`` no config, que é a fonte única de verdade das prioridades.
+regras da política de SLA no config, fonte única das prioridades.
 """
 from __future__ import annotations
 

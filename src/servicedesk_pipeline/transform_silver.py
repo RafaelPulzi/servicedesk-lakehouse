@@ -24,16 +24,6 @@ from .domain import STATUS_RESOLVIDO
 from .io_utils import read_table, write_table
 
 
-def _sla_expr(settings: Settings):
-    """Monta a expressão CASE de horas de SLA por prioridade a partir do config."""
-    col = F.col("priority")
-    chain = None
-    for prio, hours in settings.sla_hours.items():
-        cond = col == F.lit(prio)
-        chain = F.when(cond, F.lit(hours)) if chain is None else chain.when(cond, F.lit(hours))
-    return chain.otherwise(F.lit(None)) if chain is not None else F.lit(None)
-
-
 def clean(df: DataFrame, settings: Settings) -> DataFrame:
     """Aplica limpeza e deriva colunas. Função pura (testável sem IO)."""
     cleaned = (
@@ -79,7 +69,9 @@ def clean(df: DataFrame, settings: Settings) -> DataFrame:
             "resolution_hours", F.round(F.col("resolution_minutes") / 60.0, 2)
         )
         .withColumn("opened_date", F.to_date("opened_at"))
-        .withColumn("sla_hours", _sla_expr(settings))
+        # Prazo resolvido pela política de SLA (ADR 0005): chave composta
+        # configurável, com fallback explícito — nunca nulo por omissão.
+        .withColumn("sla_hours", settings.sla_policy.resolution_hours_expr())
         # within_sla só para Resolvidos; cancelados/abertos ficam nulos (fora
         # do universo da métrica — ver GLOSSARY.md "Dentro do SLA").
         .withColumn(
