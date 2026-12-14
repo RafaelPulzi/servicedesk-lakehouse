@@ -35,7 +35,9 @@ O período de competência do relatório gerencial: um mês. Cada ciclo correspo
 _Avoid_: rodada, sprint
 
 **Competência** (`cycle`):
-O ciclo ao qual um chamado pertence para fins de relatório. A âncora é configurável: por padrão o mês da **abertura** do chamado, podendo ser o mês do **encerramento**. Com a âncora padrão, um chamado aberto em janeiro e resolvido em fevereiro pertence ao relatório de janeiro — que por isso pode mudar após o fim do mês.
+O ciclo ao qual um chamado pertence para fins de relatório. A âncora é configurável (`cycle.anchor`): por padrão o mês da **abertura** do chamado (`opened`), podendo ser o mês do **encerramento** (`closed`).
+
+Com a âncora de **abertura**, um chamado aberto em janeiro e resolvido em fevereiro pertence ao relatório de janeiro — que por isso pode mudar após o fim do mês. Com a âncora de **encerramento**, um chamado ainda aberto **não tem competência**: ele não pertence a ciclo nenhum, e como consequência o **backlog deixa de ser atribuível a um mês**. O backlog continua existindo e sendo medido no fato, mas as marts por ciclo o reúnem numa linha de competência nula, que o painel mostra separadamente em vez de esconder. Quem precisa de backlog por ciclo usa a âncora de abertura — é por isso que ela é o padrão.
 _Avoid_: mês de fechamento, período de resolução
 
 **Edição** (`edition`):

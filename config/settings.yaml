@@ -29,6 +29,14 @@ ingestion:
   tickets_per_run: 20000    # chamados simulados ao longo do período
   cycles: 6                 # exports mensais gerados pelo simulador (1 arquivo raw por ciclo)
 
+# Competência: qual instante do chamado decide o ciclo a que ele pertence.
+#   opened  -> o mês de ABERTURA (padrão). A edição de um ciclo muda
+#              retroativamente conforme os chamados daquele mês são resolvidos.
+#   closed  -> o mês de ENCERRAMENTO. Um chamado ainda aberto não pertence a
+#              ciclo nenhum, e o backlog deixa de ser atribuível a um mês.
+cycle:
+  anchor: opened
+
 # Política de SLA (ADR 0005). Base das métricas de aderência a SLA.
 #
 # Atenção: todo prazo aqui é em HORAS CORRIDAS, não em horário comercial: um chamado
