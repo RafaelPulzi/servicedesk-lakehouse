@@ -15,11 +15,11 @@ from .io_utils import read_table
 # Tabelas publicadas no banco de consumo. O fato vai junto: é pequeno (1 linha
 # por chamado) e dá drill-down ao dashboard ("quais chamados estouraram?").
 SERVED_TABLES = (
-    "mart_kpi_ciclo",
-    "mart_sla_categoria",
-    "mart_volume_diario",
-    "mart_produtividade_tecnico",
-    "fato_chamados",
+    "mart_cycle_kpi",
+    "mart_category_sla",
+    "mart_daily_volume",
+    "mart_technician_productivity",
+    "fact_tickets",
 )
 
 

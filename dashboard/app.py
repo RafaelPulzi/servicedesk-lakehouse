@@ -54,8 +54,8 @@ st.caption(
 )
 
 try:
-    kpis = load_table("mart_kpi_ciclo").sort_values("competencia")
-    ciclos = list(kpis["competencia"])
+    kpis = load_table("mart_cycle_kpi").sort_values("cycle")
+    ciclos = list(kpis["cycle"])
     ciclo = st.sidebar.selectbox(
         "Ciclo (mês de competência)", ciclos, index=len(ciclos) - 1
     )
@@ -63,69 +63,69 @@ try:
         "Competência = mês de **abertura** do chamado. Chamados abertos no "
         "ciclo e resolvidos depois atualizam o relatório retroativamente."
     )
-    kpi = kpis[kpis["competencia"] == ciclo].iloc[0]
+    kpi = kpis[kpis["cycle"] == ciclo].iloc[0]
 
     c1, c2, c3, c4, c5, c6 = st.columns(6)
-    c1.metric("Chamados", f"{int(kpi['total_chamados']):,}".replace(",", "."))
+    c1.metric("Chamados", f"{int(kpi['total_tickets']):,}".replace(",", "."))
     c2.metric("Backlog", int(kpi["backlog"]))
     c3.metric(
         "Backlog estourado",
-        int(kpi["backlog_estourado"]),
+        int(kpi["breached_backlog"]),
         help="Chamados ainda abertos cuja idade já passou do SLA da prioridade — onde agir primeiro.",
     )
     c4.metric(
         "Dentro do SLA",
-        "—" if pd.isna(kpi["pct_dentro_sla"]) else f"{kpi['pct_dentro_sla']:.1f}%",
+        "—" if pd.isna(kpi["pct_within_sla"]) else f"{kpi['pct_within_sla']:.1f}%",
         help="Só chamados resolvidos; cancelados e abertos ficam fora do universo da métrica.",
     )
     c5.metric(
         "Satisfação média",
-        "—" if pd.isna(kpi["media_satisfacao"]) else f"{kpi['media_satisfacao']:.2f}/5",
+        "—" if pd.isna(kpi["avg_satisfaction"]) else f"{kpi['avg_satisfaction']:.2f}/5",
     )
     c6.metric(
         "Taxa de reabertura",
-        "—" if pd.isna(kpi["taxa_reabertura_pct"]) else f"{kpi['taxa_reabertura_pct']:.1f}%",
+        "—" if pd.isna(kpi["reopen_rate_pct"]) else f"{kpi['reopen_rate_pct']:.1f}%",
     )
 
     col_a, col_b = st.columns(2)
     with col_a:
         st.subheader("Evolução por ciclo")
-        evolucao = kpis.set_index("competencia")[
-            ["total_chamados", "resolvidos", "backlog", "backlog_estourado"]
+        evolucao = kpis.set_index("cycle")[
+            ["total_tickets", "resolved", "backlog", "breached_backlog"]
         ]
         st.line_chart(evolucao)
     with col_b:
         st.subheader(f"Volume diário em {ciclo} (média móvel 7d)")
-        vol = load_table("mart_volume_diario")
+        vol = load_table("mart_daily_volume")
         vol["opened_date"] = vol["opened_date"].astype(str)
         vol_ciclo = vol[vol["opened_date"].str.startswith(ciclo)].sort_values("opened_date")
-        st.line_chart(vol_ciclo.set_index("opened_date")[["total_chamados", "media_movel_7d"]])
+        st.line_chart(vol_ciclo.set_index("opened_date")[["total_tickets", "moving_avg_7d"]])
 
     col_c, col_d = st.columns(2)
     with col_c:
         st.subheader(f"Aderência a SLA por categoria — {ciclo}")
-        sla = load_table("mart_sla_categoria")
-        sla_ciclo = sla[sla["competencia"] == ciclo].drop(columns=["competencia"])
+        sla = load_table("mart_category_sla")
+        sla_ciclo = sla[sla["cycle"] == ciclo].drop(columns=["cycle"])
         st.dataframe(sla_ciclo, use_container_width=True, hide_index=True)
     with col_d:
         st.subheader(f"Produtividade por técnico — {ciclo} (top 10)")
-        tech = load_table("mart_produtividade_tecnico")
+        tech = load_table("mart_technician_productivity")
         tech_ciclo = (
-            tech[tech["competencia"] == ciclo]
+            tech[tech["cycle"] == ciclo]
             .sort_values("rank_volume")
-            .drop(columns=["competencia"])
+            .drop(columns=["cycle"])
             .head(10)
         )
         st.dataframe(tech_ciclo, use_container_width=True, hide_index=True)
 
     st.subheader(f"🔥 Backlog estourado — {ciclo}")
-    fato = load_table("fato_chamados")
+    fato = load_table("fact_tickets")
     estourados = fato[
-        (fato["competencia"] == ciclo) & (fato["backlog_estourado"] == True)  # noqa: E712
+        (fato["cycle"] == ciclo) & (fato["breached_backlog"] == True)  # noqa: E712
     ][
         ["ticket_id", "opened_at", "category", "priority", "technician_name",
-         "sla_hours", "horas_em_aberto"]
-    ].sort_values("horas_em_aberto", ascending=False)
+         "sla_hours", "age_hours"]
+    ].sort_values("age_hours", ascending=False)
     if estourados.empty:
         st.success("Nenhum chamado aberto além do prazo neste ciclo. 🎉")
     else:

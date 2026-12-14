@@ -81,7 +81,7 @@ def _ts(spark, iso: str):
 
 
 def _fato_por_id(edicao):
-    return {r["ticket_id"]: r for r in edicao.models["fato_chamados"].collect()}
+    return {r["ticket_id"]: r for r in edicao.models["fact_tickets"].collect()}
 
 
 def test_chamado_em_andamento_no_ciclo_aparece_no_backlog_da_edicao(spark, settings):
@@ -90,10 +90,10 @@ def test_chamado_em_andamento_no_ciclo_aparece_no_backlog_da_edicao(spark, setti
     fev = _fato_por_id(reconstruct_edition(bronze, "2026-02", settings))
     # edição de janeiro: CH1 ainda em andamento (backlog), como foi publicado
     assert jan["CH1"]["status"] == "Em Andamento"
-    assert jan["CH1"]["horas_em_aberto"] is not None
+    assert jan["CH1"]["age_hours"] is not None
     # edição de fevereiro: o mesmo chamado aparece resolvido
     assert fev["CH1"]["status"] == "Resolvido"
-    assert fev["CH1"]["horas_em_aberto"] is None
+    assert fev["CH1"]["age_hours"] is None
     # CH4 (aberto em fevereiro) não existia na edição de janeiro
     assert "CH4" not in jan
 
@@ -103,12 +103,12 @@ def test_backlog_estourado_medido_contra_a_referencia_do_ciclo(spark, settings):
     jan = _fato_por_id(reconstruct_edition(bronze, "2026-01", settings))
     fev = _fato_por_id(reconstruct_edition(bronze, "2026-02", settings))
     # a data de referência da edição é a do export do ciclo, não a mais recente
-    assert jan["CH2"]["data_referencia"] == _ts(spark, EXPORT_JAN)
-    assert fev["CH2"]["data_referencia"] == _ts(spark, EXPORT_FEV)
+    assert jan["CH2"]["reference_date"] == _ts(spark, EXPORT_JAN)
+    assert fev["CH2"]["reference_date"] == _ts(spark, EXPORT_FEV)
     # na época (~14h em aberto) CH2 ainda estava dentro do prazo da Média (24h)
-    assert jan["CH2"]["backlog_estourado"] is False
+    assert jan["CH2"]["breached_backlog"] is False
     # contra a referência de fevereiro (~28 dias) já tinha estourado
-    assert fev["CH2"]["backlog_estourado"] is True
+    assert fev["CH2"]["breached_backlog"] is True
 
 
 def test_reabertura_posterior_ao_ciclo_nao_aparece_na_edicao(spark, settings):
@@ -152,12 +152,12 @@ def test_smoke_run_publica_edicao_em_gold_sufixada_pelo_ciclo(spark, tmp_path):
     reconstruct.run(spark, s, "2026-01")
 
     # todas as tabelas da edição, sufixadas pelo ciclo
-    for nome in ("fato_chamados", "mart_kpi_ciclo", "mart_produtividade_tecnico",
-                 "mart_sla_categoria", "mart_volume_diario"):
+    for nome in ("fact_tickets", "mart_cycle_kpi", "mart_technician_productivity",
+                 "mart_category_sla", "mart_daily_volume"):
         df = read_table(spark, s.table_path("gold", f"{nome}_2026-01"), s)
         assert df.count() > 0, nome
     # a visão atual da gold não é tocada
-    assert not (tmp_path / "gold" / "fato_chamados").exists()
+    assert not (tmp_path / "gold" / "fact_tickets").exists()
 
 
 def test_smoke_cli_reconstruir_ciclo_executa_somente_a_reconstrucao(
@@ -175,11 +175,11 @@ def test_smoke_cli_reconstruir_ciclo_executa_somente_a_reconstrucao(
 
     run_pipeline.main(["--reconstruir-ciclo", "2026-01"])
 
-    df = read_table(spark, s.table_path("gold", "fato_chamados_2026-01"), s)
+    df = read_table(spark, s.table_path("gold", "fact_tickets_2026-01"), s)
     assert df.count() > 0
     # executa SOMENTE a reconstrução: nenhum outro passo roda
     assert not (tmp_path / "silver").exists()
-    assert not (tmp_path / "gold" / "fato_chamados").exists()
+    assert not (tmp_path / "gold" / "fact_tickets").exists()
 
 
 def test_ciclo_sem_export_levanta_erro_com_ciclos_disponiveis(spark, settings):

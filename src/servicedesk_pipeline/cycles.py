@@ -35,7 +35,7 @@ CYCLE_FORMAT = "yyyy-MM"
 # Nome da coluna de competência na silver e na gold. As queries SQL da gold
 # referenciam este nome literalmente, por legibilidade; renomeá-lo é mudança
 # coordenada entre este módulo e `sql/gold_models.sql`.
-CYCLE_COLUMN = "competencia"
+CYCLE_COLUMN = "cycle"
 
 # Colunas de partição da silver, derivadas do instante de competência.
 PARTITION_COLUMNS = ("opened_year", "opened_month")
