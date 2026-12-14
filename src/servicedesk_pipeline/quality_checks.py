@@ -6,7 +6,7 @@ errado" (ADR 0001). Cada checagem devolve um resultado estruturado, o que
 facilita logar e, no futuro, exportar para observabilidade.
 
 Os domínios de valor vêm de uma fonte única: status de ``domain.py`` e
-prioridades das chaves de ``sla_hours`` no config.
+prioridades das regras da política de SLA no config.
 """
 from __future__ import annotations
 
@@ -57,8 +57,8 @@ def check_silver(df: DataFrame, settings: Settings) -> list[CheckResult]:
         CheckResult("sem_duracao_negativa", negativos == 0, f"{negativos} negativos")
     )
 
-    # Domínio de prioridade: deriva do config (fonte única, junto do SLA).
-    prioridades_validas = set(settings.sla_hours)
+    # Domínio de prioridade: deriva da política de SLA (fonte única).
+    prioridades_validas = settings.sla_policy.priorities
     achadas = {r["priority"] for r in df.select("priority").distinct().collect()}
     invalidas = achadas - prioridades_validas
     results.append(

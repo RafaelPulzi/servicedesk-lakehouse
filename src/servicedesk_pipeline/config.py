@@ -25,6 +25,8 @@ from typing import Any
 
 import yaml
 
+from .sla import SlaPolicy, load_policy
+
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "settings.yaml"
 
 # Camadas do lakehouse, na ordem do fluxo.
@@ -98,8 +100,15 @@ class Settings:
 
     # --- sla -----------------------------------------------------------
     @property
-    def sla_hours(self) -> dict[str, int]:
-        return {k: int(v) for k, v in self.raw["sla_hours"].items()}
+    def sla_policy(self) -> SlaPolicy:
+        """A política de SLA (ADR 0005), resolvida da configuração.
+
+        Lida a cada acesso de propósito: `Settings` é um objeto de leitura, e
+        a política é barata de montar. Erro de configuração aparece aqui, não
+        dentro de um executor Spark — a validação completa e antecipada é o
+        escopo da issue #10.
+        """
+        return load_policy(self.raw.get("sla_policy"))
 
     # --- serving / postgres -------------------------------------------
     @property

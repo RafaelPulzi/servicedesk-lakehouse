@@ -29,12 +29,35 @@ ingestion:
   tickets_per_run: 20000    # chamados simulados ao longo do período
   cycles: 6                 # exports mensais gerados pelo simulador (1 arquivo raw por ciclo)
 
-# SLA de resolução por prioridade (em horas). Base das métricas de aderência a SLA.
-sla_hours:
-  Crítica: 4
-  Alta: 8
-  Média: 24
-  Baixa: 72
+# Política de SLA (ADR 0005). Base das métricas de aderência a SLA.
+#
+# Atenção: todo prazo aqui é em HORAS CORRIDAS, não em horário comercial: um chamado
+# crítico aberto sexta às 18h com SLA de 4h está fora do prazo no sábado às
+# 22h. É escolha de projeto, registrada no ADR 0005 — quem comparar com um
+# relatório calculado em horas úteis vai encontrar divergência.
+sla_policy:
+  # Quais atributos do chamado decidem o prazo. Sempre começa por priority:
+  #   priority                 -> prazo só por prioridade
+  #   priority+category        -> "Rede/Alta" e "Software/Alta" têm prazos distintos
+  #   priority+site            -> contratos distintos por unidade
+  key: priority
+
+  resolution:
+    # Prazo de uma combinação não mapeada. Obrigatório: sem fallback, uma
+    # combinação ausente viraria prazo nulo e o chamado sairia silenciosamente
+    # do universo da métrica de SLA.
+    default_hours: 72
+    # As prioridades válidas do projeto são as que aparecem aqui — esta lista
+    # é a fonte única do domínio, compartilhada com o gate de qualidade.
+    rules:
+      - priority: Crítica
+        hours: 4
+      - priority: Alta
+        hours: 8
+      - priority: Média
+        hours: 24
+      - priority: Baixa
+        hours: 72
 
 serving:
   # Carga das marts da camada gold para um banco relacional (camada de consumo).
