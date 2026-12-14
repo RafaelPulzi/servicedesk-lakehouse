@@ -18,7 +18,7 @@ from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 from pyspark.sql.window import Window
 
-from . import quality_checks
+from . import cycles, quality_checks
 from .config import Settings
 from .domain import STATUS_RESOLVIDO
 from .io_utils import read_table, write_table
@@ -71,15 +71,14 @@ def clean(df: DataFrame, settings: Settings) -> DataFrame:
     )
 
     # Colunas derivadas.
+    # Competência e partições saem do módulo de Ciclo, dono único do conceito
+    # (o formato do cycle_id e a âncora de competência moram só lá).
+    cleaned = cycles.with_partition_columns(cycles.with_competence(cleaned))
     cleaned = (
         cleaned.withColumn(
             "resolution_hours", F.round(F.col("resolution_minutes") / 60.0, 2)
         )
         .withColumn("opened_date", F.to_date("opened_at"))
-        .withColumn("opened_year", F.year("opened_at"))
-        .withColumn("opened_month", F.month("opened_at"))
-        # competência: o ciclo (mês de abertura) ao qual o chamado pertence
-        .withColumn("competencia", F.date_format("opened_at", "yyyy-MM"))
         .withColumn("sla_hours", _sla_expr(settings))
         # within_sla só para Resolvidos; cancelados/abertos ficam nulos (fora
         # do universo da métrica — ver GLOSSARY.md "Dentro do SLA").
@@ -105,6 +104,12 @@ def run(spark, settings: Settings) -> DataFrame:
     quality_checks.assert_all(quality_checks.check_silver(silver, settings))
 
     target = settings.table_path("silver", "tickets")
-    write_table(silver, target, settings, mode="overwrite", partition_by=["opened_year", "opened_month"])
+    write_table(
+        silver,
+        target,
+        settings,
+        mode="overwrite",
+        partition_by=list(cycles.PARTITION_COLUMNS),
+    )
     print(f"[silver] {silver.count()} linhas limpas -> {target}")
     return silver
