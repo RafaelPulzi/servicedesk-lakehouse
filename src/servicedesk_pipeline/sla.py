@@ -6,14 +6,27 @@ reais resolvem prazo por prioridade **×** categoria ("Rede/Alta" e
 "Software/Alta" não têm o mesmo prazo) ou por prioridade **×** site
 (contratos distintos por unidade). Ver ADR 0005.
 
-A política tem três partes:
+A política resolve **dois prazos independentes** pela mesma chave: o de
+**resolução** (até a solução) e o de **primeira resposta** (até o primeiro
+contato do técnico com quem abriu o chamado). Separá-los importa porque em
+boa parte dos contratos de Service Desk a primeira resposta é o indicador
+mais cobrado, e ela acontece enquanto o chamado ainda está aberto.
 
-  * **chave** — quais atributos do chamado decidem o prazo. Sempre começa por
-    prioridade, podendo ser estendida por categoria ou site;
+Cada prazo tem três partes:
+
+  * **chave** — quais atributos do chamado o decidem. Sempre começa por
+    prioridade, podendo ser estendida por categoria ou site. É a mesma para os
+    dois prazos: dois eixos de corte diferentes seriam dois conceitos;
   * **regras** — uma lista de combinações da chave com o prazo em horas;
   * **fallback explícito** — o prazo de uma combinação não mapeada. É
     obrigatório: sem ele, uma combinação ausente viraria `sla_hours` nulo, o
     que tira o chamado do universo da métrica sem ninguém perceber.
+
+O prazo de resolução é obrigatório. O de **primeira resposta é opcional**:
+origens que não registram o primeiro contato simplesmente não o declaram, e
+aí a aderência de primeira resposta fica nula em todo o relatório — fora do
+universo da métrica, como qualquer dado ausente. Exigi-lo seria barrar a
+adoção de quem não tem o dado, pelo mesmo motivo do ADR 0003.
 
 Todo prazo aqui é contado em **HORAS CORRIDAS**. Um chamado crítico aberto
 sexta às 18h com SLA de 4h está fora do prazo no sábado às 22h, mesmo sem
@@ -84,6 +97,8 @@ class SlaPolicy:
 
     key: tuple[str, ...]
     resolution: SlaTarget
+    # Opcional: ausente significa "esta origem não registra primeira resposta".
+    first_response: SlaTarget | None = None
 
     @property
     def priorities(self) -> set[str]:
@@ -97,6 +112,16 @@ class SlaPolicy:
     def resolution_hours_expr(self) -> Column:
         """Prazo de resolução de cada chamado, em horas corridas."""
         return self.resolution.hours_expr(self.key)
+
+    def first_response_hours_expr(self) -> Column:
+        """Prazo de primeira resposta de cada chamado, em horas corridas.
+
+        Nulo quando a política não declara o prazo — o que tira a aderência de
+        primeira resposta do universo da métrica, em vez de inventar um prazo.
+        """
+        if self.first_response is None:
+            return F.lit(None).cast("int")
+        return self.first_response.hours_expr(self.key)
 
 
 def _parse_key(raw: Any) -> tuple[str, ...]:
@@ -162,4 +187,13 @@ def load_policy(raw: Mapping[str, Any] | None) -> SlaPolicy:
     if not raw:
         raise SlaPolicyError("sla_policy ausente na configuração.")
     key = _parse_key(raw.get("key"))
-    return SlaPolicy(key=key, resolution=_parse_target(raw.get("resolution"), key, "resolution"))
+    first_response = raw.get("first_response")
+    return SlaPolicy(
+        key=key,
+        resolution=_parse_target(raw.get("resolution"), key, "resolution"),
+        # Declarado pela metade é erro, não omissão: um bloco presente passa
+        # pelas mesmas validações do prazo de resolução.
+        first_response=(
+            _parse_target(first_response, key, "first_response") if first_response else None
+        ),
+    )
