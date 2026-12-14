@@ -15,6 +15,24 @@ from servicedesk_pipeline.config import Settings, load_settings
 from servicedesk_pipeline.settings_schema import ConfigurationError, validate_settings
 
 
+# Variáveis de ambiente que sobrepõem a configuração. A CI exporta algumas
+# (STORAGE_BACKEND, TABLE_FORMAT) para rodar hermética em parquet — e como esta
+# validação checa os valores EFETIVOS, um override do ambiente mascararia o
+# valor que o teste acabou de escrever no YAML. Limpamos todas: os dois testes
+# que exercitam override declaram o seu explicitamente.
+CONFIG_ENV_VARS = (
+    "AWS_REGION", "CYCLES", "CYCLE_ANCHOR", "LOCAL_ROOT", "PG_DATABASE",
+    "PG_HOST", "PG_PASSWORD", "PG_PORT", "PG_SCHEMA", "PG_USER",
+    "SOURCE_ADAPTER", "STORAGE_BACKEND", "TABLE_FORMAT", "TICKETS_PER_RUN",
+)
+
+
+@pytest.fixture(autouse=True)
+def _sem_overrides_de_ambiente(monkeypatch):
+    for var in CONFIG_ENV_VARS:
+        monkeypatch.delenv(var, raising=False)
+
+
 @pytest.fixture()
 def raw():
     return copy.deepcopy(load_settings().raw)
