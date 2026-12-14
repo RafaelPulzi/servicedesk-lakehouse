@@ -1,0 +1,173 @@
+"""Fronteira de integração: o contrato que todo adaptador de origem cumpre.
+
+Este é o **único** ponto do projeto que conhece a existência de origens. O
+núcleo — limpeza, gate, fato, marts — não importa adaptador nenhum e não sabe
+se o dado veio de um CSV, de uma API do Jira ou de uma tabela do ServiceNow.
+Quem adota o projeto escreve **um adaptador** e **uma configuração**, e não
+altera o núcleo (ADR 0004).
+
+A alternativa considerada e rejeitada no ADR 0004 foi um ingestor configurável
+por mapeamento declarativo de colunas. Origens reais exigem lógica — paginação
+de API, junção de tabelas, derivação de ``closed_at`` a partir de um histórico
+— e mapeamento declarativo viraria uma linguagem de programação pior que
+Python. Aqui o adaptador é código, e é por isso que ele consegue ser pequeno.
+
+O contrato de entrada
+---------------------
+Um adaptador entrega **exports**: lotes de chamados no estado em que estavam
+num instante, com a data de referência explícita em cada linha
+(``export_date``). Os campos obrigatórios estão em ``REQUIRED_FIELDS``.
+
+Capacidade
+----------
+Todo adaptador **declara** o que entrega:
+
+  * ``full_export`` — toda a base a cada entrega;
+  * ``incremental`` — apenas o que mudou.
+
+A capacidade é propriedade da origem, não preferência do adotante, e por isso
+é atributo da classe e não configuração. Funcionalidades exigem capacidades: a
+reconstrução de edição só é correta sobre ``full_export``, porque o corte por
+data de referência só reproduz o universo da época se a entrega for completa.
+"""
+from __future__ import annotations
+
+import importlib
+from abc import ABC, abstractmethod
+from typing import ClassVar, Iterator, NamedTuple
+
+from pyspark.sql import DataFrame, SparkSession
+
+# --- capacidades -----------------------------------------------------------
+CAPABILITY_FULL_EXPORT = "full_export"
+CAPABILITY_INCREMENTAL = "incremental"
+CAPABILITIES = (CAPABILITY_FULL_EXPORT, CAPABILITY_INCREMENTAL)
+
+# --- contrato de entrada ---------------------------------------------------
+# Campos que todo export precisa trazer, com o tipo esperado depois da
+# tipagem da silver. O adaptador pode entregar tudo como string (um CSV
+# entrega): a conversão é da silver. O que ele NÃO pode é omitir um campo.
+REQUIRED_FIELDS: dict[str, str] = {
+    "ticket_id": "string — identificador do chamado na origem, único por export",
+    "opened_at": "timestamp — abertura do chamado",
+    "closed_at": "timestamp ou nulo — encerramento (resolução ou cancelamento)",
+    "status": "string — status na origem; traduzido pelo status_map da configuração",
+    "priority": "string — prioridade na origem; precisa existir na política de SLA",
+    "category": "string — categoria do chamado",
+    "channel": "string — canal de abertura",
+    "site": "string — unidade/localidade do chamado",
+    "technician_id": "string — identificador do técnico responsável",
+    "technician_name": "string — nome do técnico responsável",
+    "requester_id": "string — identificador de quem abriu",
+    "first_response_minutes": "inteiro ou nulo — minutos até o primeiro contato",
+    "resolution_minutes": "inteiro ou nulo — minutos até a resolução",
+    "satisfaction_score": "inteiro ou nulo — avaliação, na faixa configurada",
+    "reopened": "booleano — se o chamado já foi reaberto alguma vez",
+    "export_date": "timestamp — DATA DE REFERÊNCIA do export, igual em todas as linhas",
+}
+
+
+class Export(NamedTuple):
+    """Uma entrega da origem, pronta para a bronze."""
+
+    frame: DataFrame
+    # Identificador de proveniência: caminho de arquivo, endpoint, consulta.
+    # Vai para a bronze como metadado, e é o que torna a carga auditável.
+    source: str
+
+
+# --- erros -----------------------------------------------------------------
+class AdapterError(RuntimeError):
+    """Problema na fronteira de origem."""
+
+
+class UnknownAdapterError(AdapterError):
+    """O adaptador pedido na configuração não existe."""
+
+
+class AdapterCapabilityError(AdapterError):
+    """A capacidade declarada é desconhecida, ou não atende a funcionalidade."""
+
+
+class SourceAdapter(ABC):
+    """O que um adaptador de origem precisa oferecer."""
+
+    #: ``full_export`` ou ``incremental``. Declaração, não configuração.
+    capability: ClassVar[str]
+
+    def __init_subclass__(cls, **kwargs: object) -> None:
+        super().__init_subclass__(**kwargs)
+        declared = getattr(cls, "capability", None)
+        if declared is None:
+            raise AdapterCapabilityError(
+                f"{cls.__name__} não declara `capability`. Todo adaptador precisa "
+                f"declarar uma de: {', '.join(CAPABILITIES)}."
+            )
+        if declared not in CAPABILITIES:
+            raise AdapterCapabilityError(
+                f"{cls.__name__}.capability = {declared!r} é desconhecida. "
+                f"Aceitas: {', '.join(CAPABILITIES)}."
+            )
+
+    def prepare(self, settings) -> None:  # noqa: ANN001
+        """Materializa o que a origem precisa antes de ser lida.
+
+        Existe para adaptadores que **produzem** a própria carga — o de
+        referência simula os exports e grava os arquivos raw. Um adaptador de
+        API não tem o que preparar, e por isso o padrão é não fazer nada.
+        """
+        return None
+
+    @abstractmethod
+    def fetch_exports(self, spark: SparkSession, settings) -> Iterator[Export]:  # noqa: ANN001
+        """Produz os exports da origem, em ordem cronológica.
+
+        Cada export vira uma carga anexada à bronze (ADR 0002). Entregar nada
+        é erro: o pipeline não tem o que publicar.
+        """
+        raise NotImplementedError
+
+
+# Adaptadores que vêm no projeto. Terceiros não entram aqui: são resolvidos
+# pelo caminho pontilhado da própria classe (ver `resolve_adapter`).
+BUILT_IN_ADAPTERS: dict[str, str] = {
+    "reference": "servicedesk_pipeline.adapters.reference:ReferenceAdapter",
+}
+
+
+def _import_adapter(path: str) -> type[SourceAdapter]:
+    module_name, _, class_name = path.partition(":")
+    if not class_name:
+        raise UnknownAdapterError(
+            f"source.adapter = {path!r}: use um nome embutido "
+            f"({', '.join(sorted(BUILT_IN_ADAPTERS))}) ou o caminho da sua classe "
+            "no formato 'pacote.modulo:Classe'."
+        )
+    try:
+        module = importlib.import_module(module_name)
+    except ImportError as exc:
+        raise UnknownAdapterError(
+            f"source.adapter = {path!r}: não consegui importar {module_name!r} ({exc})."
+        ) from exc
+    try:
+        cls = getattr(module, class_name)
+    except AttributeError as exc:
+        raise UnknownAdapterError(
+            f"source.adapter = {path!r}: {module_name!r} não define {class_name!r}."
+        ) from exc
+    if not (isinstance(cls, type) and issubclass(cls, SourceAdapter)):
+        raise UnknownAdapterError(
+            f"source.adapter = {path!r}: {class_name!r} não é um SourceAdapter."
+        )
+    return cls
+
+
+def resolve_adapter(settings) -> SourceAdapter:  # noqa: ANN001
+    """Instancia o adaptador declarado na configuração.
+
+    É a única função que o orquestrador chama para saber de onde vem o dado —
+    e por isso trocar de origem é trocar uma linha de configuração.
+    """
+    name = settings.source_adapter
+    path = BUILT_IN_ADAPTERS.get(name, name)
+    return _import_adapter(path)()

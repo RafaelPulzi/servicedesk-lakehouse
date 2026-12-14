@@ -14,6 +14,7 @@ Variáveis de ambiente reconhecidas:
     TICKETS_PER_RUN     -> ingestion.tickets_per_run
     CYCLES              -> ingestion.cycles
     CYCLE_ANCHOR        -> cycle.anchor                (opened | closed)
+    SOURCE_ADAPTER      -> source.adapter
     PG_ENABLED          -> serving.postgres.enabled  (true | false)
     PG_HOST/PG_PORT/PG_DATABASE/PG_USER/PG_PASSWORD/PG_SCHEMA
 """
@@ -78,6 +79,12 @@ class Settings:
     # --- ingestion -----------------------------------------------------
     @property
     def raw_format(self) -> str:
+        """Formato dos arquivos raw — opção do ADAPTADOR DE REFERÊNCIA.
+
+        Fica aqui por ora, junto das demais opções de `ingestion`, mas é
+        configuração de um adaptador e não do núcleo: nenhum módulo do núcleo
+        a lê. O aninhamento por adaptador é escopo da issue #10.
+        """
         return self.raw["ingestion"]["raw_format"]
 
     @property
@@ -107,6 +114,14 @@ class Settings:
     def status_map(self) -> dict[str, str]:
         """Mapa valor-da-origem → código canônico de status (ver `domain.py`)."""
         return load_status_map(self.raw.get("status_map"))
+
+    # --- origem ------------------------------------------------------------
+    @property
+    def source_adapter(self) -> str:
+        """Nome embutido ou caminho 'pacote.modulo:Classe' do adaptador (ADR 0004)."""
+        return os.getenv(
+            "SOURCE_ADAPTER", (self.raw.get("source") or {}).get("adapter", "reference")
+        )
 
     # --- gate de qualidade ------------------------------------------------
     @property

@@ -6,7 +6,10 @@ Uso:
     python -m servicedesk_pipeline.run_pipeline --no-postgres   # sem camada de consumo
     python -m servicedesk_pipeline.run_pipeline --reconstruir-ciclo 2026-01
 
-Etapas: generate -> bronze -> silver -> quality -> gold -> postgres.
+Etapas: source -> bronze -> silver -> quality -> gold -> postgres.
+A etapa 'source' pede ao adaptador de origem que materialize a carga dele —
+no adaptador de referência, simular os chamados e gravar os arquivos raw.
+Um adaptador de API não tem o que materializar e a etapa não faz nada.
 Com --reconstruir-ciclo executa SOMENTE a reconstrução "como publicado" da
 edição do ciclo (bronze -> gate de qualidade -> gold sufixada pelo ciclo),
 sem tocar a visão atual nem o Postgres.
@@ -18,13 +21,14 @@ from __future__ import annotations
 import argparse
 import time
 
-from . import generate_data, ingest_bronze, load_postgres, quality_checks
+from . import ingest_bronze, load_postgres, quality_checks
 from . import reconstruct, transform_gold, transform_silver
+from .adapters import resolve_adapter
 from .config import load_settings
 from .io_utils import read_table
 from .spark_session import build_spark
 
-ALL_STEPS = ["generate", "bronze", "silver", "quality", "gold", "postgres"]
+ALL_STEPS = ["source", "bronze", "silver", "quality", "gold", "postgres"]
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -58,20 +62,23 @@ def main(argv: list[str] | None = None) -> None:
 
     steps = [s for s in args.steps if not (args.no_postgres and s == "postgres")]
 
-    print(f"== pipeline | backend={settings.backend} formato={settings.table_format} ==")
+    # O adaptador é resolvido ANTES de qualquer trabalho: configuração de
+    # origem errada tem que falhar agora, não depois de subir o Spark.
+    adapter = resolve_adapter(settings)
+    print(
+        f"== pipeline | origem={type(adapter).__name__} ({adapter.capability}) "
+        f"backend={settings.backend} formato={settings.table_format} =="
+    )
     t0 = time.time()
 
-    # 'generate' não precisa de Spark.
-    if "generate" in steps:
-        exports = generate_data.generate_exports(settings.tickets_per_run, cycles=settings.cycles)
-        targets = generate_data.write_raw(exports, settings.raw_path(), settings.raw_format)
-        total = sum(len(e["tickets"]) for e in exports)
-        print(f"[generate] {len(targets)} exports, {total} registros -> {settings.raw_path()}")
+    # 'source' não precisa de Spark: é o adaptador materializando a carga dele.
+    if "source" in steps:
+        adapter.prepare(settings)
 
     spark = build_spark(settings)
     try:
         if "bronze" in steps:
-            ingest_bronze.run(spark, settings)
+            ingest_bronze.run(spark, settings, adapter)
 
         if "silver" in steps:
             transform_silver.run(spark, settings)

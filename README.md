@@ -26,7 +26,10 @@ Relatório gerencial de chamados montado **à mão**: alguém exporta dados de m
 Um **lakehouse** na arquitetura medallion que ingere o dado cru, limpa, modela e publica as métricas automaticamente:
 
 ```
- raw (JSON)      ──  1 export COMPLETO por ciclo mensal, com data de referência
+ ORIGEM          ──  adaptador de origem: a ÚNICA fronteira de integração.
+   │                 Declara capacidade (full_export | incremental) e entrega
+   │                 exports no contrato de entrada. O núcleo não conhece
+   │                 origem alguma (ADR 0004).
    │  ingestão export a export + metadados de proveniência
    ▼
  BRONZE (Delta)  ──  append-only: acumula a história dos exports (toda versão
@@ -101,11 +104,16 @@ Adicione o repositório ao Databricks (*Repos*), configure o acesso ao S3 por *i
 ```
 src/servicedesk_pipeline/
 ├── config.py            # configuração (YAML + overrides de ambiente) e resolução de caminhos
-├── domain.py            # constantes do domínio (status canônicos — ver GLOSSARY.md)
+├── domain.py            # códigos canônicos de status + mapa da origem (GLOSSARY.md)
+├── cycles.py            # dono único do conceito de Ciclo e da âncora de competência
+├── sla.py               # política de SLA (chave composta, horas corridas — ADR 0005)
 ├── spark_session.py     # SparkSession com Delta e s3a opcionais
 ├── io_utils.py          # leitura/escrita agnóstica de formato (delta|parquet)
-├── generate_data.py     # simulador: exports mensais com ciclo de vida dos chamados
-├── ingest_bronze.py     # raw -> bronze (append-only, export a export)
+├── adapters/            # ⭐ a fronteira de origem — é aqui que você entra
+│   ├── base.py          #    contrato, capacidade e resolução por configuração
+│   └── reference.py     #    adaptador de referência (leia este para escrever o seu)
+├── generate_data.py     # motor do adaptador de referência: simula o ciclo de vida
+├── ingest_bronze.py     # exports do adaptador -> bronze (append-only, export a export)
 ├── transform_silver.py  # bronze -> silver (limpeza, última versão, SLA) + gate pré-write
 ├── transform_gold.py    # silver -> gold (Spark SQL: fato + marts por ciclo)
 ├── quality_checks.py    # checagens de qualidade (gate — ADR 0001)
@@ -113,7 +121,7 @@ src/servicedesk_pipeline/
 └── run_pipeline.py      # orquestrador (CLI)
 dashboard/app.py         # painel Streamlit (por ciclo, com drill-down de backlog)
 sql/gold_models.sql      # SQL analítico documentado (espelha o transform_gold)
-tests/                   # 34 testes (pytest)
+tests/                   # 126 testes (pytest)
 notebooks/databricks_job.py   # entry-point do Job no Databricks (S3/Delta)
 .github/workflows/ci.yml # CI: testes + smoke do pipeline
 GLOSSARY.md              # vocabulário canônico do domínio

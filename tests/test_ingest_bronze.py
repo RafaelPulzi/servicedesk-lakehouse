@@ -5,9 +5,10 @@ from datetime import datetime
 
 import pytest
 
+from servicedesk_pipeline.adapters.reference import ReferenceAdapter
 from servicedesk_pipeline.config import load_settings
 from servicedesk_pipeline.generate_data import generate_exports, write_raw
-from servicedesk_pipeline.ingest_bronze import list_export_files, run
+from servicedesk_pipeline.ingest_bronze import run
 from servicedesk_pipeline.io_utils import read_table
 
 
@@ -25,11 +26,13 @@ def _write_exports(settings, cycles=2, n=60):
     return write_raw(exports, settings.raw_path(), settings.raw_format)
 
 
-def test_lista_exports_em_ordem_cronologica(tmp_settings):
+def test_adaptador_entrega_um_export_por_ciclo_em_ordem_cronologica(spark, tmp_settings):
+    """A listagem de arquivos virou assunto do adaptador (ADR 0004); o que a
+    bronze enxerga é a sequência de exports que ele entrega."""
     _write_exports(tmp_settings, cycles=3)
-    files = list_export_files(tmp_settings)
-    assert len(files) == 3
-    assert files == sorted(files)
+    fontes = [e.source for e in ReferenceAdapter().fetch_exports(spark, tmp_settings)]
+    assert len(fontes) == 3
+    assert fontes == sorted(fontes)
 
 
 def test_bronze_e_append_only(spark, tmp_settings):

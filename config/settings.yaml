@@ -24,10 +24,27 @@ spark:
   master: "local[*]"        # em cluster/Databricks este valor é ignorado
   shuffle_partitions: 8
 
+# Opções do ADAPTADOR DE REFERÊNCIA (não do núcleo): quanto simular e em que
+# formato gravar os arquivos raw. Outro adaptador tem outras opções.
 ingestion:
   raw_format: json          # formato dos arquivos de entrada (raw)
   tickets_per_run: 20000    # chamados simulados ao longo do período
   cycles: 6                 # exports mensais gerados pelo simulador (1 arquivo raw por ciclo)
+
+# Origem do dado — a ÚNICA fronteira de integração do projeto (ADR 0004).
+#
+# O núcleo (limpeza, gate, fato, marts) não conhece origem alguma. Para integrar
+# a sua, escreva um adaptador e aponte-o aqui:
+#
+#   adapter: reference                      -> o adaptador de referência (simulado)
+#   adapter: minha_empresa.jira:JiraAdapter -> a sua classe, pelo caminho pontilhado
+#
+# O adaptador DECLARA a capacidade dele no código (`full_export` ou
+# `incremental`) — é propriedade da origem, não preferência sua, e por isso não
+# se configura aqui. Funcionalidades exigem capacidades: a reconstrução de
+# edição exige `full_export`.
+source:
+  adapter: reference
 
 # Gate de qualidade (ADR 0001, estendido pelo ADR 0003).
 #
