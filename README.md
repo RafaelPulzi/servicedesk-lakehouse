@@ -121,7 +121,7 @@ src/servicedesk_pipeline/
 └── run_pipeline.py      # orquestrador (CLI)
 dashboard/app.py         # painel Streamlit (por ciclo, com drill-down de backlog)
 sql/gold_models.sql      # SQL analítico documentado (espelha o transform_gold)
-tests/                   # 126 testes (pytest)
+tests/                   # 143 testes (pytest)
 notebooks/databricks_job.py   # entry-point do Job no Databricks (S3/Delta)
 .github/workflows/ci.yml # CI: testes + smoke do pipeline
 GLOSSARY.md              # vocabulário canônico do domínio

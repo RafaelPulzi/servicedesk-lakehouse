@@ -25,6 +25,7 @@ from . import ingest_bronze, load_postgres, quality_checks
 from . import reconstruct, transform_gold, transform_silver
 from .adapters import resolve_adapter
 from .config import load_settings
+from .settings_schema import validate_settings
 from .io_utils import read_table
 from .spark_session import build_spark
 
@@ -46,6 +47,9 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
 
     settings = load_settings(args.config)
+    # Configuração errada falha AQUI: antes do adaptador, antes do Spark, antes
+    # de qualquer escrita. A mensagem aponta a chave e o valor aceito (issue #10).
+    validate_settings(settings)
 
     if args.reconstruir_ciclo:
         ciclo = args.reconstruir_ciclo

@@ -7,6 +7,11 @@ name = "servicedesk-lakehouse"
 version = "1.0.0"
 description = "Pipeline de dados (lakehouse) para analytics de chamados de Service Desk"
 requires-python = ">=3.10"
+dependencies = [
+    "pyspark==4.0.0",
+    "PyYAML>=6.0",
+    "pydantic>=2.6",
+]
 
 [tool.setuptools]
 package-dir = {"" = "src"}
