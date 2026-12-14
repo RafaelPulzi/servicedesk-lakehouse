@@ -2,6 +2,7 @@
 pyspark==4.0.0
 delta-spark==4.0.0          # formato de produção (Delta Lake); requer Maven no 1º run
 PyYAML>=6.0
+pydantic>=2.6               # validação fail-fast da configuração (issue #10)
 
 # Camada de consumo (gold -> Postgres) e dashboard
 pandas>=2.1
