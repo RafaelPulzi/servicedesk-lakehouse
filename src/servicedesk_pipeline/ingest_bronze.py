@@ -7,61 +7,58 @@ Regras da camada bronze (ADR 0002):
     as versões de cada chamado (auditável e reprocessável);
   * só adicionamos metadados de proveniência (quando/onde foi ingerido).
 
+Este módulo **não conhece origem alguma** (ADR 0004): ele não sabe se o dado
+veio de arquivo, de API ou de banco, nem que existe JSON ou CSV. Ele recebe
+exports de um adaptador e os anexa. Toda a lógica de "como chegar até o dado"
+mora do outro lado da fronteira, em ``adapters/``.
+
 Reingerir o mesmo export gera cargas repetidas na bronze — por design: a
 bronze registra o que chegou, e a silver reduz tudo à última versão de cada
 chamado.
 """
 from __future__ import annotations
 
-from pathlib import Path
-
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
+from .adapters import AdapterError, SourceAdapter, resolve_adapter
 from .config import Settings
 from .io_utils import write_table
 
 
-def list_export_files(settings: Settings) -> list[str]:
-    """Arquivos de export no diretório raw, em ordem cronológica.
-
-    No backend local listamos os arquivos para ingerir export a export; no S3
-    devolvemos o diretório inteiro (o Spark lista por baixo) — a identidade de
-    cada export segue garantida pela coluna ``export_date`` do próprio dado.
-    """
-    if settings.backend == "s3":
-        return [settings.raw_path()]
-    pattern = "*.jsonl" if settings.raw_format == "json" else "*.csv"
-    return sorted(str(f) for f in Path(settings.raw_path()).glob(pattern))
-
-
-def read_raw(spark: SparkSession, settings: Settings, source: str) -> DataFrame:
-    if settings.raw_format == "json":
-        # cada arquivo é JSON lines
-        return spark.read.json(source)
-    return spark.read.option("header", True).csv(source)
-
-
-def to_bronze(df: DataFrame, source_path: str) -> DataFrame:
+def to_bronze(df: DataFrame, source: str) -> DataFrame:
     """Anexa metadados de ingestão ao dado cru."""
     return (
         df.withColumn("_ingested_at", F.current_timestamp())
-        .withColumn("_source", F.lit(source_path))
+        .withColumn("_source", F.lit(source))
         .withColumn("_source_file", F.input_file_name())
     )
 
 
-def run(spark: SparkSession, settings: Settings) -> None:
+def run(
+    spark: SparkSession, settings: Settings, adapter: SourceAdapter | None = None
+) -> None:
+    """Anexa à bronze cada export entregue pelo adaptador de origem.
+
+    O adaptador é resolvido da configuração quando não vem pronto; recebê-lo
+    por argumento é o que permite ao orquestrador resolvê-lo uma vez só.
+    """
+    adapter = adapter or resolve_adapter(settings)
     target = settings.table_path("bronze", "tickets")
-    sources = list_export_files(settings)
-    if not sources:
-        raise FileNotFoundError(f"Nenhum export encontrado em {settings.raw_path()}")
 
     total = 0
-    for source in sources:
-        bronze = to_bronze(read_raw(spark, settings, source), source)
+    cargas = 0
+    for export in adapter.fetch_exports(spark, settings):
+        bronze = to_bronze(export.frame, export.source)
         write_table(bronze, target, settings, mode="append")
         n = bronze.count()
         total += n
-        print(f"[bronze] +{n} linhas ({Path(source).name}) -> {target}")
-    print(f"[bronze] carga concluída: {total} linhas anexadas em {len(sources)} export(s)")
+        cargas += 1
+        print(f"[bronze] +{n} linhas ({export.source}) -> {target}")
+
+    if cargas == 0:
+        raise AdapterError(
+            f"O adaptador {type(adapter).__name__} não entregou export nenhum. "
+            "Sem carga não há o que publicar."
+        )
+    print(f"[bronze] carga concluída: {total} linhas anexadas em {cargas} export(s)")
