@@ -1,13 +1,22 @@
 """Testes do simulador de exports (Python puro, não precisa de Spark)."""
 from __future__ import annotations
 
-from servicedesk_pipeline.domain import (
-    OPEN_STATUSES,
+# Os status vêm do próprio adaptador de referência, não do domínio: este
+# módulo testa o que a ORIGEM emite, em pt-BR, antes de qualquer tradução para
+# os códigos canônicos (que acontece na silver, pelo `status_map`).
+from servicedesk_pipeline.generate_data import (
+    CATEGORIES,
+    PRIORITIES,
+    SOURCE_STATUS_DOMAIN,
+    STATUS_ABERTO,
     STATUS_CANCELADO,
-    STATUS_DOMAIN,
+    STATUS_EM_ANDAMENTO,
     STATUS_RESOLVIDO,
+    generate_exports,
 )
-from servicedesk_pipeline.generate_data import CATEGORIES, PRIORITIES, generate_exports
+
+OPEN_STATUSES = (STATUS_ABERTO, STATUS_EM_ANDAMENTO)
+STATUS_DOMAIN = SOURCE_STATUS_DOMAIN
 
 
 def _by_id(export: dict) -> dict:

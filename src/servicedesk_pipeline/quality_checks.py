@@ -5,7 +5,8 @@ de persistir a camada — escolhemos "nenhum relatório" em vez de "relatório
 errado" (ADR 0001). Cada checagem devolve um resultado estruturado, o que
 facilita logar e, no futuro, exportar para observabilidade.
 
-Os domínios de valor vêm de uma fonte única: status de ``domain.py`` e
+Os domínios de valor vêm de uma fonte única: os códigos canônicos de
+``domain.py`` (a silver já traduziu os valores da origem) e as
 prioridades das regras da política de SLA no config.
 """
 from __future__ import annotations
@@ -16,7 +17,7 @@ from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 
 from .config import Settings
-from .domain import OPEN_STATUSES, STATUS_CANCELADO, STATUS_DOMAIN, STATUS_RESOLVIDO
+from .domain import OPEN_STATUSES, STATUS_CANCELLED, STATUS_DOMAIN, STATUS_RESOLVED
 
 
 @dataclass
@@ -95,7 +96,7 @@ def check_silver(df: DataFrame, settings: Settings) -> list[CheckResult]:
 
     # Resolvido sempre tem encerramento e duração.
     resolvidos_incoerentes = df.filter(
-        (F.col("status") == STATUS_RESOLVIDO)
+        (F.col("status") == STATUS_RESOLVED)
         & (F.col("closed_at").isNull() | F.col("resolution_minutes").isNull())
     ).count()
     results.append(
@@ -108,7 +109,7 @@ def check_silver(df: DataFrame, settings: Settings) -> list[CheckResult]:
 
     # Cancelado: encerrado, mas sem resolução (ver GLOSSARY.md).
     cancelados_incoerentes = df.filter(
-        (F.col("status") == STATUS_CANCELADO)
+        (F.col("status") == STATUS_CANCELLED)
         & (F.col("closed_at").isNull() | F.col("resolution_minutes").isNotNull())
     ).count()
     results.append(

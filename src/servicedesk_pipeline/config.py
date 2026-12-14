@@ -27,6 +27,7 @@ from typing import Any
 import yaml
 
 from .cycles import resolve_anchor
+from .domain import load_status_map
 from .sla import SlaPolicy, load_policy
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "settings.yaml"
@@ -99,6 +100,12 @@ class Settings:
     @property
     def shuffle_partitions(self) -> int:
         return int(self.raw["spark"]["shuffle_partitions"])
+
+    # --- domínio de valores ----------------------------------------------
+    @property
+    def status_map(self) -> dict[str, str]:
+        """Mapa valor-da-origem → código canônico de status (ver `domain.py`)."""
+        return load_status_map(self.raw.get("status_map"))
 
     # --- competência -----------------------------------------------------
     @property

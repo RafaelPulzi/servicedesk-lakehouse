@@ -77,7 +77,8 @@ def test_dedup_mantem_versao_do_export_mais_recente(spark, settings):
     ch1 = df.filter(df.ticket_id == "CH1").collect()
     assert len(ch1) == 1
     # a versão de fevereiro (Resolvido) vence a de janeiro (Em Andamento)
-    assert ch1[0]["status"] == "Resolvido"
+    # a silver fala código canônico; "Resolvido" é vocabulário da origem
+    assert ch1[0]["status"] == "resolved"
     assert ch1[0]["satisfaction_score"] == 4
 
 

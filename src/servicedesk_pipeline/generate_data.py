@@ -22,11 +22,25 @@ import random
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from .domain import (
+# Vocabulário de status DESTA origem — em pt-BR, como a ferramenta real
+# escreve. Não vem de `domain.py` de propósito: o núcleo fala códigos
+# canônicos, a origem fala o idioma dela, e a ponte entre os dois é o
+# `status_map` da configuração. Trocar estes valores por "Open"/"Closed" e
+# ajustar o mapa faz o pipeline inteiro rodar igual — é essa a prova de que a
+# tradução está na fronteira certa.
+STATUS_ABERTO = "Aberto"
+STATUS_EM_ANDAMENTO = "Em Andamento"
+STATUS_RESOLVIDO = "Resolvido"
+STATUS_CANCELADO = "Cancelado"
+
+# Os status que ESTA origem pode emitir. Sem relação com `STATUS_DOMAIN` do
+# domínio, que é o conjunto dos códigos canônicos: este é o contradomínio que
+# o `status_map` da configuração precisa cobrir.
+SOURCE_STATUS_DOMAIN = (
     STATUS_ABERTO,
-    STATUS_CANCELADO,
     STATUS_EM_ANDAMENTO,
     STATUS_RESOLVIDO,
+    STATUS_CANCELADO,
 )
 
 CHANNELS = ["Telefone", "E-mail", "Portal", "Chat"]

@@ -62,10 +62,10 @@ SELECT
     t.within_sla,
     t.satisfaction_score,
     r.reference_date,
-    CASE WHEN t.status IN ('Aberto', 'Em Andamento')
+    CASE WHEN t.status IN ('open', 'in_progress')
          THEN ROUND((unix_timestamp(r.reference_date) - unix_timestamp(t.opened_at)) / 3600.0, 2)
     END AS age_hours,
-    CASE WHEN t.status IN ('Aberto', 'Em Andamento')
+    CASE WHEN t.status IN ('open', 'in_progress')
          THEN (unix_timestamp(r.reference_date) - unix_timestamp(t.opened_at)) / 3600.0 > t.sla_hours
          ELSE false
     END AS breached_backlog
@@ -82,15 +82,15 @@ SQL_MART_CYCLE_KPI = """
 SELECT
     cycle,
     COUNT(*)                                                      AS total_tickets,
-    SUM(CASE WHEN status = 'Resolvido' THEN 1 ELSE 0 END)         AS resolved,
-    SUM(CASE WHEN status = 'Cancelado' THEN 1 ELSE 0 END)         AS cancelled,
-    SUM(CASE WHEN status IN ('Aberto', 'Em Andamento') THEN 1 ELSE 0 END) AS backlog,
+    SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END)         AS resolved,
+    SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END)         AS cancelled,
+    SUM(CASE WHEN status IN ('open', 'in_progress') THEN 1 ELSE 0 END) AS backlog,
     SUM(CASE WHEN breached_backlog THEN 1 ELSE 0 END)            AS breached_backlog,
     ROUND(AVG(CASE WHEN within_sla THEN 1.0 WHEN NOT within_sla THEN 0.0 END) * 100, 1) AS pct_within_sla,
     ROUND(AVG(CASE WHEN within_first_response_sla THEN 1.0 WHEN NOT within_first_response_sla THEN 0.0 END) * 100, 1) AS pct_within_first_response_sla,
-    ROUND(AVG(CASE WHEN status = 'Resolvido' THEN resolution_hours END), 2)             AS avg_resolution_hours,
-    ROUND(AVG(CASE WHEN status = 'Resolvido' THEN CAST(satisfaction_score AS DOUBLE) END), 2) AS avg_satisfaction,
-    ROUND(AVG(CASE WHEN status = 'Resolvido' THEN CASE WHEN reopened THEN 1.0 ELSE 0.0 END END) * 100, 1) AS reopen_rate_pct,
+    ROUND(AVG(CASE WHEN status = 'resolved' THEN resolution_hours END), 2)             AS avg_resolution_hours,
+    ROUND(AVG(CASE WHEN status = 'resolved' THEN CAST(satisfaction_score AS DOUBLE) END), 2) AS avg_satisfaction,
+    ROUND(AVG(CASE WHEN status = 'resolved' THEN CASE WHEN reopened THEN 1.0 ELSE 0.0 END END) * 100, 1) AS reopen_rate_pct,
     COUNT(DISTINCT technician_id)                                 AS active_technicians
 FROM fact_tickets
 GROUP BY cycle
@@ -106,11 +106,11 @@ WITH by_technician AS (
         technician_id,
         technician_name,
         COUNT(*)                                              AS total_tickets,
-        SUM(CASE WHEN status = 'Resolvido' THEN 1 ELSE 0 END) AS resolved,
-        ROUND(AVG(CASE WHEN status = 'Resolvido' THEN resolution_hours END), 2) AS avg_resolution_hours,
+        SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END) AS resolved,
+        ROUND(AVG(CASE WHEN status = 'resolved' THEN resolution_hours END), 2) AS avg_resolution_hours,
         ROUND(AVG(CASE WHEN within_sla THEN 1.0 WHEN NOT within_sla THEN 0.0 END) * 100, 1) AS pct_within_sla,
-        ROUND(AVG(CASE WHEN status = 'Resolvido' THEN CAST(satisfaction_score AS DOUBLE) END), 2) AS avg_satisfaction,
-        ROUND(AVG(CASE WHEN status = 'Resolvido' THEN CASE WHEN reopened THEN 1.0 ELSE 0.0 END END) * 100, 1) AS reopen_rate_pct
+        ROUND(AVG(CASE WHEN status = 'resolved' THEN CAST(satisfaction_score AS DOUBLE) END), 2) AS avg_satisfaction,
+        ROUND(AVG(CASE WHEN status = 'resolved' THEN CASE WHEN reopened THEN 1.0 ELSE 0.0 END END) * 100, 1) AS reopen_rate_pct
     FROM fact_tickets
     GROUP BY cycle, technician_id, technician_name
 )
@@ -128,7 +128,7 @@ WITH base AS (
         cycle,
         category,
         COUNT(*)                                              AS total_tickets,
-        ROUND(AVG(CASE WHEN status = 'Resolvido' THEN resolution_hours END), 2) AS avg_resolution_hours,
+        ROUND(AVG(CASE WHEN status = 'resolved' THEN resolution_hours END), 2) AS avg_resolution_hours,
         ROUND(AVG(CASE WHEN within_sla THEN 1.0 WHEN NOT within_sla THEN 0.0 END) * 100, 1) AS pct_within_sla
     FROM fact_tickets
     GROUP BY cycle, category
