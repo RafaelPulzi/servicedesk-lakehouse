@@ -26,14 +26,11 @@ from typing import NamedTuple
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
-from . import quality_checks
+from . import cycles, quality_checks
 from .config import Settings
 from .io_utils import read_table, write_table
 from .transform_gold import build_gold
 from .transform_silver import clean
-
-# Formato de ciclo/competência: "YYYY-MM" (o mesmo da coluna `competencia`).
-_CICLO_FMT = "yyyy-MM"
 
 
 class CicloSemExportError(ValueError):
@@ -53,7 +50,7 @@ def reconstruct_edition(bronze: DataFrame, ciclo: str, settings: Settings) -> Ed
     exports = (
         bronze.select(F.to_timestamp("export_date").alias("export_date"))
         .where(F.col("export_date").isNotNull())
-        .withColumn("ciclo", F.date_format("export_date", _CICLO_FMT))
+        .withColumn("ciclo", cycles.cycle_id("export_date"))
         .groupBy("ciclo")
         .agg(F.max("export_date").alias("export_do_ciclo"))
         .collect()

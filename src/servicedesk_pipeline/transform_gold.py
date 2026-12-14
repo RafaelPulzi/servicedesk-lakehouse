@@ -5,8 +5,10 @@ alguém cruzar planilhas por ~4h, as marts abaixo são recalculadas pelo pipelin
 e ficam prontas para o dashboard/BI.
 
 Semântica (ver GLOSSARY.md):
-  * **competência** = mês de abertura do chamado; todas as marts agregam por
-    ciclo, como o relatório mensal real;
+  * **competência** = o ciclo a que o chamado pertence; todas as marts agregam
+    por ciclo, como o relatório mensal real. A gold é **consumidora** da coluna
+    de competência: quem a define é ``cycles.py``, dono único do conceito — as
+    queries abaixo a referenciam pelo nome, nunca a derivam;
   * métricas de SLA/resolução/satisfação contam só chamados **Resolvidos**
     (``within_sla`` já vem nulo para cancelados/abertos desde a silver);
   * **backlog** = chamados ainda abertos; **backlog estourado** = abertos cuja
