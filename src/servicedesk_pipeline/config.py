@@ -13,6 +13,7 @@ Variáveis de ambiente reconhecidas:
     AWS_REGION          -> storage.s3.region
     TICKETS_PER_RUN     -> ingestion.tickets_per_run
     CYCLES              -> ingestion.cycles
+    CYCLE_ANCHOR        -> cycle.anchor                (opened | closed)
     PG_ENABLED          -> serving.postgres.enabled  (true | false)
     PG_HOST/PG_PORT/PG_DATABASE/PG_USER/PG_PASSWORD/PG_SCHEMA
 """
@@ -25,6 +26,7 @@ from typing import Any
 
 import yaml
 
+from .cycles import resolve_anchor
 from .sla import SlaPolicy, load_policy
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "settings.yaml"
@@ -97,6 +99,13 @@ class Settings:
     @property
     def shuffle_partitions(self) -> int:
         return int(self.raw["spark"]["shuffle_partitions"])
+
+    # --- competência -----------------------------------------------------
+    @property
+    def cycle_anchor_column(self) -> str:
+        """Coluna do instante que decide a competência (ver `cycles.py`)."""
+        anchor = os.getenv("CYCLE_ANCHOR", (self.raw.get("cycle") or {}).get("anchor"))
+        return resolve_anchor(anchor)
 
     # --- sla -----------------------------------------------------------
     @property

@@ -4,8 +4,9 @@ Lê as tabelas da camada gold. Por padrão lê do PostgreSQL (camada de consumo)
 se o banco não estiver disponível, cai para a leitura direta dos Parquet/Delta
 da gold no sistema de arquivos — assim o dashboard sobe mesmo sem Postgres.
 
-O painel é por **ciclo** (mês de competência = mês de abertura do chamado),
-como o relatório gerencial que ele substitui. Ver GLOSSARY.md.
+O painel é por **ciclo** (mês de competência), como o relatório gerencial que
+ele substitui. A âncora da competência — abertura ou encerramento — vem da
+configuração e muda o que o painel diz sobre backlog. Ver GLOSSARY.md.
 
 Execução:
     streamlit run dashboard/app.py
@@ -53,16 +54,42 @@ st.caption(
     "(bronze → silver → gold). Substitui a consolidação manual em planilhas."
 )
 
+ANCORA_POR_ENCERRAMENTO = SETTINGS.cycle_anchor_column == "closed_at"
+
 try:
     kpis = load_table("mart_cycle_kpi").sort_values("cycle")
+
+    # Sob âncora de encerramento, chamado ainda aberto não tem competência: a
+    # mart traz uma linha de ciclo nulo com todo o backlog. Ela é separada do
+    # seletor, mas NUNCA escondida — omitir o backlog em silêncio é o erro que
+    # o ADR 0001 existe para evitar.
+    sem_competencia = kpis[kpis["cycle"].isna()]
+    kpis = kpis[kpis["cycle"].notna()]
+
     ciclos = list(kpis["cycle"])
     ciclo = st.sidebar.selectbox(
         "Ciclo (mês de competência)", ciclos, index=len(ciclos) - 1
     )
-    st.sidebar.caption(
-        "Competência = mês de **abertura** do chamado. Chamados abertos no "
-        "ciclo e resolvidos depois atualizam o relatório retroativamente."
-    )
+    if ANCORA_POR_ENCERRAMENTO:
+        st.sidebar.caption(
+            "Competência = mês de **encerramento** do chamado. Chamados ainda "
+            "abertos não pertencem a ciclo nenhum — o backlog não é atribuível "
+            "a um mês com esta âncora."
+        )
+    else:
+        st.sidebar.caption(
+            "Competência = mês de **abertura** do chamado. Chamados abertos no "
+            "ciclo e resolvidos depois atualizam o relatório retroativamente."
+        )
+
+    if not sem_competencia.empty:
+        fora = int(sem_competencia["total_tickets"].sum())
+        st.warning(
+            f"**{fora} chamado(s) sem competência** — ainda abertos, e a âncora "
+            "configurada é o encerramento. Eles não entram em nenhum ciclo abaixo. "
+            "Para ver o backlog por mês, use a âncora de abertura."
+        )
+
     kpi = kpis[kpis["cycle"] == ciclo].iloc[0]
 
     c1, c2, c3, c4, c5, c6, c7 = st.columns(7)

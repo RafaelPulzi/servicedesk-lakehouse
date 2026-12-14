@@ -66,7 +66,10 @@ def clean(df: DataFrame, settings: Settings) -> DataFrame:
     # Colunas derivadas.
     # Competência e partições saem do módulo de Ciclo, dono único do conceito
     # (o formato do cycle_id e a âncora de competência moram só lá).
-    cleaned = cycles.with_partition_columns(cycles.with_competence(cleaned))
+    anchor = settings.cycle_anchor_column
+    cleaned = cycles.with_partition_columns(
+        cycles.with_competence(cleaned, anchor), anchor
+    )
     cleaned = (
         cleaned.withColumn(
             "resolution_hours", F.round(F.col("resolution_minutes") / 60.0, 2)
