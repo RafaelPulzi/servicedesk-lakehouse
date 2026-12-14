@@ -21,8 +21,11 @@ import streamlit as st
 
 # Permite importar o pacote quando rodado via `streamlit run`.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from servicedesk_pipeline.config import load_settings  # noqa: E402
+
+from locale_pt_br import status_label  # noqa: E402
 
 st.set_page_config(page_title="Service Desk — Painel", layout="wide", page_icon="🛠️")
 SETTINGS = load_settings()
@@ -159,9 +162,12 @@ try:
     estourados = fato[
         (fato["cycle"] == ciclo) & (fato["breached_backlog"] == True)  # noqa: E712
     ][
-        ["ticket_id", "opened_at", "category", "priority", "technician_name",
-         "sla_hours", "age_hours"]
+        ["ticket_id", "opened_at", "status", "category", "priority",
+         "technician_name", "sla_hours", "age_hours"]
     ].sort_values("age_hours", ascending=False)
+    # O fato guarda o código canônico; o rótulo em pt-BR é apresentação e vem
+    # do dicionário de locale (ver locale_pt_br.py).
+    estourados = estourados.assign(status=estourados["status"].map(status_label))
     if estourados.empty:
         st.success("Nenhum chamado aberto além do prazo neste ciclo. 🎉")
     else:

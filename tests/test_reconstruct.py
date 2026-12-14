@@ -89,10 +89,10 @@ def test_chamado_em_andamento_no_ciclo_aparece_no_backlog_da_edicao(spark, setti
     jan = _fato_por_id(reconstruct_edition(bronze, "2026-01", settings))
     fev = _fato_por_id(reconstruct_edition(bronze, "2026-02", settings))
     # edição de janeiro: CH1 ainda em andamento (backlog), como foi publicado
-    assert jan["CH1"]["status"] == "Em Andamento"
+    assert jan["CH1"]["status"] == "in_progress"
     assert jan["CH1"]["age_hours"] is not None
     # edição de fevereiro: o mesmo chamado aparece resolvido
-    assert fev["CH1"]["status"] == "Resolvido"
+    assert fev["CH1"]["status"] == "resolved"
     assert fev["CH1"]["age_hours"] is None
     # CH4 (aberto em fevereiro) não existia na edição de janeiro
     assert "CH4" not in jan
@@ -138,7 +138,7 @@ def test_expoe_a_silver_reconstruida(spark, settings):
     por_id = {r["ticket_id"]: r for r in edicao.silver.collect()}
     # a silver da edição tem a última versão DENTRO do universo do ciclo
     assert set(por_id) == {"CH1", "CH2", "CH3"}
-    assert por_id["CH1"]["status"] == "Em Andamento"
+    assert por_id["CH1"]["status"] == "in_progress"
 
 
 def test_smoke_run_publica_edicao_em_gold_sufixada_pelo_ciclo(spark, tmp_path):

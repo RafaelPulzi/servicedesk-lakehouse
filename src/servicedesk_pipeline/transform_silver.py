@@ -2,6 +2,8 @@
 
 O que a silver resolve, em cima da bronze:
   * padroniza ``category`` (trim + Title Case) e tipos de data;
+  * traduz os valores de status da origem para os **códigos canônicos**, pelo
+    mapa da configuração — a fronteira de tradução do projeto;
   * reduz cada ``ticket_id`` à sua **última versão** (o mesmo chamado aparece
     em exports sucessivos com estados diferentes — vale o export mais recente);
   * descarta registros com duração inválida (resolution < 0);
@@ -23,7 +25,7 @@ from pyspark.sql.window import Window
 
 from . import cycles, quality_checks
 from .config import Settings
-from .domain import STATUS_RESOLVIDO
+from .domain import STATUS_RESOLVED, canonical_status_expr
 from .io_utils import read_table, write_table
 
 
@@ -43,6 +45,12 @@ def clean(df: DataFrame, settings: Settings) -> DataFrame:
         .withColumn("priority", F.trim(F.col("priority")))
         .withColumn("status", F.trim(F.col("status")))
     )
+
+    # Tradução para o vocabulário canônico: é AQUI que os valores da origem
+    # viram códigos canônicos, e não na bronze — que preserva o que chegou
+    # (ADR 0002). Valor não mapeado passa adiante para o gate reclamar dele
+    # pelo nome.
+    cleaned = cleaned.withColumn("status", canonical_status_expr(settings.status_map))
 
     # Remove durações impossíveis (dado inválido injetado na origem). Como isso
     # acontece ANTES do dedup, uma versão anterior válida do mesmo chamado
@@ -91,7 +99,7 @@ def clean(df: DataFrame, settings: Settings) -> DataFrame:
         .withColumn(
             "within_sla",
             F.when(
-                (F.col("status") == STATUS_RESOLVIDO)
+                (F.col("status") == STATUS_RESOLVED)
                 & F.col("resolution_hours").isNotNull()
                 & F.col("sla_hours").isNotNull(),
                 F.col("resolution_hours") <= F.col("sla_hours"),

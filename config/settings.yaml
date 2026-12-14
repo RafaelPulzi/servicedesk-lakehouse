@@ -29,6 +29,21 @@ ingestion:
   tickets_per_run: 20000    # chamados simulados ao longo do período
   cycles: 6                 # exports mensais gerados pelo simulador (1 arquivo raw por ciclo)
 
+# Tradução dos status da ORIGEM para os códigos canônicos do núcleo.
+#
+# O núcleo não conhece "Aberto" nem "Closed": ele conhece open, in_progress,
+# resolved e cancelled. Uma origem que escreve status em inglês roda o pipeline
+# inteiro mudando só as chaves abaixo — a tradução acontece na silver, e a
+# bronze segue preservando o que a origem mandou.
+#
+# As quatro chaves canônicas precisam estar cobertas: todo o relatório (backlog,
+# universo do SLA, cancelados fora das métricas) depende dos quatro estados.
+status_map:
+  Aberto: open
+  Em Andamento: in_progress
+  Resolvido: resolved
+  Cancelado: cancelled
+
 # Competência: qual instante do chamado decide o ciclo a que ele pertence.
 #   opened  -> o mês de ABERTURA (padrão). A edição de um ciclo muda
 #              retroativamente conforme os chamados daquele mês são resolvidos.
