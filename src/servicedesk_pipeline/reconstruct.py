@@ -12,7 +12,7 @@ está preservada — reconstruir a edição é só restringir o universo de expo
      ``build_gold`` da gold) sobre a bronze cortada.
 
 Nenhuma regra de negócio é duplicada: a dedup "última versão por chamado"
-passa a valer dentro do universo cortado, e a ``data_referencia`` do fato
+passa a valer dentro do universo cortado, e a ``reference_date`` do fato
 (``MAX(export_date)`` da silver) cai naturalmente no export do ciclo — então
 backlog e backlog estourado são medidos contra o relógio da época.
 
@@ -74,7 +74,7 @@ def run(spark: SparkSession, settings: Settings, ciclo: str) -> Edicao:
     """Reconstrói a edição do `ciclo` a partir da bronze e publica na gold.
 
     As tabelas da edição vão para a camada gold com nomes sufixados pelo
-    ciclo (ex.: ``fato_chamados_2026-01``) — re-executável: overwrite da
+    ciclo (ex.: ``fact_tickets_2026-01``) — re-executável: overwrite da
     própria edição. A visão atual da gold e o Postgres não são tocados.
     """
     bronze = read_table(spark, settings.table_path("bronze", "tickets"), settings)

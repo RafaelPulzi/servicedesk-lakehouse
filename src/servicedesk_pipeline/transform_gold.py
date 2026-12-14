@@ -17,7 +17,7 @@ Semântica (ver GLOSSARY.md):
 
 As transformações são escritas em **Spark SQL** de propósito, para evidenciar
 SQL analítico: CTEs e window functions (RANK, AVG OVER, média móvel de 7 dias).
-As marts consomem a view ``fato_chamados`` (construída primeiro), que já traz
+As marts consomem a view ``fact_tickets`` (construída primeiro), que já traz
 as colunas derivadas de backlog — uma fonte única para as regras.
 """
 from __future__ import annotations
@@ -29,21 +29,21 @@ from .io_utils import read_table, write_table
 
 # ---------------------------------------------------------------------------
 # Consultas SQL (espelhadas em sql/gold_models.sql para documentação).
-# A silver é registrada como `silver_tickets`; o fato, como `fato_chamados`.
+# A silver é registrada como `silver_tickets`; o fato, como `fact_tickets`.
 # ---------------------------------------------------------------------------
 
-# fato_chamados — grão: 1 linha por chamado (última versão), enriquecida com
+# fact_tickets — grão: 1 linha por chamado (última versão), enriquecida com
 # a situação de backlog em relação à data de referência do export mais recente.
-SQL_FATO_CHAMADOS = """
+SQL_FACT_TICKETS = """
 WITH ref AS (
-    SELECT MAX(export_date) AS data_referencia FROM silver_tickets
+    SELECT MAX(export_date) AS reference_date FROM silver_tickets
 )
 SELECT
     t.ticket_id,
     t.opened_at,
     t.closed_at,
     t.opened_date,
-    t.competencia,
+    t.cycle,
     t.channel,
     t.category,
     t.priority,
@@ -58,127 +58,127 @@ SELECT
     t.sla_hours,
     t.within_sla,
     t.satisfaction_score,
-    r.data_referencia,
+    r.reference_date,
     CASE WHEN t.status IN ('Aberto', 'Em Andamento')
-         THEN ROUND((unix_timestamp(r.data_referencia) - unix_timestamp(t.opened_at)) / 3600.0, 2)
-    END AS horas_em_aberto,
+         THEN ROUND((unix_timestamp(r.reference_date) - unix_timestamp(t.opened_at)) / 3600.0, 2)
+    END AS age_hours,
     CASE WHEN t.status IN ('Aberto', 'Em Andamento')
-         THEN (unix_timestamp(r.data_referencia) - unix_timestamp(t.opened_at)) / 3600.0 > t.sla_hours
+         THEN (unix_timestamp(r.reference_date) - unix_timestamp(t.opened_at)) / 3600.0 > t.sla_hours
          ELSE false
-    END AS backlog_estourado
+    END AS breached_backlog
 FROM silver_tickets t
 CROSS JOIN ref r
 """
 
-# mart_kpi_ciclo — o "cabeçalho" do relatório, uma linha por competência.
+# mart_cycle_kpi — o "cabeçalho" do relatório, uma linha por competência.
 # AVG(CASE WHEN ... WHEN NOT ... END) preserva nulos: cancelados e abertos não
 # entram no denominador do SLA (um ELSE 0 os contaria como "fora do SLA").
-SQL_MART_KPI_CICLO = """
+SQL_MART_CYCLE_KPI = """
 SELECT
-    competencia,
-    COUNT(*)                                                      AS total_chamados,
-    SUM(CASE WHEN status = 'Resolvido' THEN 1 ELSE 0 END)         AS resolvidos,
-    SUM(CASE WHEN status = 'Cancelado' THEN 1 ELSE 0 END)         AS cancelados,
+    cycle,
+    COUNT(*)                                                      AS total_tickets,
+    SUM(CASE WHEN status = 'Resolvido' THEN 1 ELSE 0 END)         AS resolved,
+    SUM(CASE WHEN status = 'Cancelado' THEN 1 ELSE 0 END)         AS cancelled,
     SUM(CASE WHEN status IN ('Aberto', 'Em Andamento') THEN 1 ELSE 0 END) AS backlog,
-    SUM(CASE WHEN backlog_estourado THEN 1 ELSE 0 END)            AS backlog_estourado,
-    ROUND(AVG(CASE WHEN within_sla THEN 1.0 WHEN NOT within_sla THEN 0.0 END) * 100, 1) AS pct_dentro_sla,
-    ROUND(AVG(CASE WHEN status = 'Resolvido' THEN resolution_hours END), 2)             AS media_horas_resolucao,
-    ROUND(AVG(CASE WHEN status = 'Resolvido' THEN CAST(satisfaction_score AS DOUBLE) END), 2) AS media_satisfacao,
-    ROUND(AVG(CASE WHEN status = 'Resolvido' THEN CASE WHEN reopened THEN 1.0 ELSE 0.0 END END) * 100, 1) AS taxa_reabertura_pct,
-    COUNT(DISTINCT technician_id)                                 AS tecnicos_ativos
-FROM fato_chamados
-GROUP BY competencia
-ORDER BY competencia
+    SUM(CASE WHEN breached_backlog THEN 1 ELSE 0 END)            AS breached_backlog,
+    ROUND(AVG(CASE WHEN within_sla THEN 1.0 WHEN NOT within_sla THEN 0.0 END) * 100, 1) AS pct_within_sla,
+    ROUND(AVG(CASE WHEN status = 'Resolvido' THEN resolution_hours END), 2)             AS avg_resolution_hours,
+    ROUND(AVG(CASE WHEN status = 'Resolvido' THEN CAST(satisfaction_score AS DOUBLE) END), 2) AS avg_satisfaction,
+    ROUND(AVG(CASE WHEN status = 'Resolvido' THEN CASE WHEN reopened THEN 1.0 ELSE 0.0 END END) * 100, 1) AS reopen_rate_pct,
+    COUNT(DISTINCT technician_id)                                 AS active_technicians
+FROM fact_tickets
+GROUP BY cycle
+ORDER BY cycle
 """
 
-# mart_produtividade_tecnico — métricas por técnico DENTRO de cada ciclo,
+# mart_technician_productivity — métricas por técnico DENTRO de cada ciclo,
 # com ranking por ciclo (window function particionada pela competência).
-SQL_MART_PRODUTIVIDADE_TECNICO = """
-WITH por_tecnico AS (
+SQL_MART_TECHNICIAN_PRODUCTIVITY = """
+WITH by_technician AS (
     SELECT
-        competencia,
+        cycle,
         technician_id,
         technician_name,
-        COUNT(*)                                              AS total_chamados,
-        SUM(CASE WHEN status = 'Resolvido' THEN 1 ELSE 0 END) AS resolvidos,
-        ROUND(AVG(CASE WHEN status = 'Resolvido' THEN resolution_hours END), 2) AS media_horas_resolucao,
-        ROUND(AVG(CASE WHEN within_sla THEN 1.0 WHEN NOT within_sla THEN 0.0 END) * 100, 1) AS pct_dentro_sla,
-        ROUND(AVG(CASE WHEN status = 'Resolvido' THEN CAST(satisfaction_score AS DOUBLE) END), 2) AS media_satisfacao,
-        ROUND(AVG(CASE WHEN status = 'Resolvido' THEN CASE WHEN reopened THEN 1.0 ELSE 0.0 END END) * 100, 1) AS taxa_reabertura_pct
-    FROM fato_chamados
-    GROUP BY competencia, technician_id, technician_name
+        COUNT(*)                                              AS total_tickets,
+        SUM(CASE WHEN status = 'Resolvido' THEN 1 ELSE 0 END) AS resolved,
+        ROUND(AVG(CASE WHEN status = 'Resolvido' THEN resolution_hours END), 2) AS avg_resolution_hours,
+        ROUND(AVG(CASE WHEN within_sla THEN 1.0 WHEN NOT within_sla THEN 0.0 END) * 100, 1) AS pct_within_sla,
+        ROUND(AVG(CASE WHEN status = 'Resolvido' THEN CAST(satisfaction_score AS DOUBLE) END), 2) AS avg_satisfaction,
+        ROUND(AVG(CASE WHEN status = 'Resolvido' THEN CASE WHEN reopened THEN 1.0 ELSE 0.0 END END) * 100, 1) AS reopen_rate_pct
+    FROM fact_tickets
+    GROUP BY cycle, technician_id, technician_name
 )
 SELECT
     *,
-    RANK() OVER (PARTITION BY competencia ORDER BY resolvidos DESC)               AS rank_volume,
-    RANK() OVER (PARTITION BY competencia ORDER BY pct_dentro_sla DESC NULLS LAST) AS rank_sla
-FROM por_tecnico
+    RANK() OVER (PARTITION BY cycle ORDER BY resolved DESC)               AS rank_volume,
+    RANK() OVER (PARTITION BY cycle ORDER BY pct_within_sla DESC NULLS LAST) AS rank_sla
+FROM by_technician
 """
 
-# mart_sla_categoria — aderência a SLA por categoria dentro de cada ciclo.
-SQL_MART_SLA_CATEGORIA = """
+# mart_category_sla — aderência a SLA por categoria dentro de cada ciclo.
+SQL_MART_CATEGORY_SLA = """
 WITH base AS (
     SELECT
-        competencia,
+        cycle,
         category,
-        COUNT(*)                                              AS total_chamados,
-        ROUND(AVG(CASE WHEN status = 'Resolvido' THEN resolution_hours END), 2) AS media_horas_resolucao,
-        ROUND(AVG(CASE WHEN within_sla THEN 1.0 WHEN NOT within_sla THEN 0.0 END) * 100, 1) AS pct_dentro_sla
-    FROM fato_chamados
-    GROUP BY competencia, category
+        COUNT(*)                                              AS total_tickets,
+        ROUND(AVG(CASE WHEN status = 'Resolvido' THEN resolution_hours END), 2) AS avg_resolution_hours,
+        ROUND(AVG(CASE WHEN within_sla THEN 1.0 WHEN NOT within_sla THEN 0.0 END) * 100, 1) AS pct_within_sla
+    FROM fact_tickets
+    GROUP BY cycle, category
 )
 SELECT
-    competencia,
+    cycle,
     category,
-    total_chamados,
-    media_horas_resolucao,
-    pct_dentro_sla,
-    ROUND(100.0 * total_chamados / SUM(total_chamados) OVER (PARTITION BY competencia), 1) AS pct_do_volume_no_ciclo
+    total_tickets,
+    avg_resolution_hours,
+    pct_within_sla,
+    ROUND(100.0 * total_tickets / SUM(total_tickets) OVER (PARTITION BY cycle), 1) AS pct_of_cycle_volume
 FROM base
-ORDER BY competencia, total_chamados DESC
+ORDER BY cycle, total_tickets DESC
 """
 
-# mart_volume_diario — volume por dia + média móvel de 7 dias (window fn).
-SQL_MART_VOLUME_DIARIO = """
-WITH diario AS (
+# mart_daily_volume — volume por dia + média móvel de 7 dias (window fn).
+SQL_MART_DAILY_VOLUME = """
+WITH daily AS (
     SELECT
         opened_date,
-        COUNT(*)                                              AS total_chamados,
-        ROUND(AVG(CASE WHEN within_sla THEN 1.0 WHEN NOT within_sla THEN 0.0 END) * 100, 1) AS pct_dentro_sla
-    FROM fato_chamados
+        COUNT(*)                                              AS total_tickets,
+        ROUND(AVG(CASE WHEN within_sla THEN 1.0 WHEN NOT within_sla THEN 0.0 END) * 100, 1) AS pct_within_sla
+    FROM fact_tickets
     WHERE opened_date IS NOT NULL
     GROUP BY opened_date
 )
 SELECT
     opened_date,
-    total_chamados,
-    pct_dentro_sla,
+    total_tickets,
+    pct_within_sla,
     ROUND(
-        AVG(total_chamados) OVER (
+        AVG(total_tickets) OVER (
             ORDER BY opened_date ROWS BETWEEN 6 PRECEDING AND CURRENT ROW
         ), 1
-    ) AS media_movel_7d
-FROM diario
+    ) AS moving_avg_7d
+FROM daily
 ORDER BY opened_date
 """
 
 MART_MODELS = {
-    "mart_kpi_ciclo": SQL_MART_KPI_CICLO,
-    "mart_produtividade_tecnico": SQL_MART_PRODUTIVIDADE_TECNICO,
-    "mart_sla_categoria": SQL_MART_SLA_CATEGORIA,
-    "mart_volume_diario": SQL_MART_VOLUME_DIARIO,
+    "mart_cycle_kpi": SQL_MART_CYCLE_KPI,
+    "mart_technician_productivity": SQL_MART_TECHNICIAN_PRODUCTIVITY,
+    "mart_category_sla": SQL_MART_CATEGORY_SLA,
+    "mart_daily_volume": SQL_MART_DAILY_VOLUME,
 }
 
-GOLD_MODELS = {"fato_chamados": SQL_FATO_CHAMADOS, **MART_MODELS}
+GOLD_MODELS = {"fact_tickets": SQL_FACT_TICKETS, **MART_MODELS}
 
 
 def build_gold(silver: DataFrame) -> dict[str, DataFrame]:
     """Constrói o fato e todas as marts a partir da silver. Função pura (testável)."""
     spark = silver.sparkSession
     silver.createOrReplaceTempView("silver_tickets")
-    fato = spark.sql(SQL_FATO_CHAMADOS)
-    fato.createOrReplaceTempView("fato_chamados")
-    models: dict[str, DataFrame] = {"fato_chamados": fato}
+    fato = spark.sql(SQL_FACT_TICKETS)
+    fato.createOrReplaceTempView("fact_tickets")
+    models: dict[str, DataFrame] = {"fact_tickets": fato}
     for name, sql in MART_MODELS.items():
         models[name] = spark.sql(sql)
     return models

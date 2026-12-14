@@ -58,57 +58,57 @@ def _silver(spark, settings):
 def test_marts_existem(spark, settings):
     models = build_gold(_silver(spark, settings))
     assert set(models) == {
-        "fato_chamados", "mart_kpi_ciclo", "mart_produtividade_tecnico",
-        "mart_sla_categoria", "mart_volume_diario",
+        "fact_tickets", "mart_cycle_kpi", "mart_technician_productivity",
+        "mart_category_sla", "mart_daily_volume",
     }
 
 
 def test_fato_tem_grao_de_ticket_e_colunas_de_backlog(spark, settings):
     silver = _silver(spark, settings)
-    fato = build_gold(silver)["fato_chamados"]
+    fato = build_gold(silver)["fact_tickets"]
     assert fato.count() == silver.count()
-    assert {"competencia", "data_referencia", "horas_em_aberto", "backlog_estourado"} <= set(fato.columns)
+    assert {"cycle", "reference_date", "age_hours", "breached_backlog"} <= set(fato.columns)
 
 
 def test_backlog_estourado_mede_contra_data_de_referencia(spark, settings):
-    fato = build_gold(_silver(spark, settings))["fato_chamados"]
+    fato = build_gold(_silver(spark, settings))["fact_tickets"]
     por_id = {r["ticket_id"]: r for r in fato.collect()}
-    assert por_id["CH5"]["backlog_estourado"] is True    # ~360h > 24h
-    assert por_id["CH6"]["backlog_estourado"] is False   # ~13h <= 24h
-    assert por_id["CH6"]["horas_em_aberto"] is not None
+    assert por_id["CH5"]["breached_backlog"] is True    # ~360h > 24h
+    assert por_id["CH6"]["breached_backlog"] is False   # ~13h <= 24h
+    assert por_id["CH6"]["age_hours"] is not None
     # encerrados não são backlog
-    assert por_id["CH1"]["backlog_estourado"] is False
-    assert por_id["CH1"]["horas_em_aberto"] is None
+    assert por_id["CH1"]["breached_backlog"] is False
+    assert por_id["CH1"]["age_hours"] is None
 
 
 def test_kpi_ciclo_uma_linha_por_competencia(spark, settings):
-    kpi = build_gold(_silver(spark, settings))["mart_kpi_ciclo"]
-    por_ciclo = {r["competencia"]: r for r in kpi.collect()}
+    kpi = build_gold(_silver(spark, settings))["mart_cycle_kpi"]
+    por_ciclo = {r["cycle"]: r for r in kpi.collect()}
     assert set(por_ciclo) == {"2026-03", "2026-04"}
     marco = por_ciclo["2026-03"]
-    assert marco["total_chamados"] == 4
-    assert marco["resolvidos"] == 3
-    assert marco["cancelados"] == 1
+    assert marco["total_tickets"] == 4
+    assert marco["resolved"] == 3
+    assert marco["cancelled"] == 1
     assert marco["backlog"] == 0
     abril = por_ciclo["2026-04"]
-    assert abril["total_chamados"] == 3
+    assert abril["total_tickets"] == 3
     assert abril["backlog"] == 2
-    assert abril["backlog_estourado"] == 1
+    assert abril["breached_backlog"] == 1
 
 
 def test_cancelados_fora_do_universo_do_sla(spark, settings):
-    kpi = build_gold(_silver(spark, settings))["mart_kpi_ciclo"]
-    marco = {r["competencia"]: r for r in kpi.collect()}["2026-03"]
+    kpi = build_gold(_silver(spark, settings))["mart_cycle_kpi"]
+    marco = {r["cycle"]: r for r in kpi.collect()}["2026-03"]
     # 3 resolvidos: CH1 dentro, CH2 fora, CH3 dentro -> 66.7%. Se o cancelado
     # CH4 entrasse no denominador como "fora", daria 50%.
-    assert abs(float(marco["pct_dentro_sla"]) - 66.7) < 0.1
+    assert abs(float(marco["pct_within_sla"]) - 66.7) < 0.1
 
 
 def test_produtividade_rankeia_dentro_do_ciclo(spark, settings):
-    mart = build_gold(_silver(spark, settings))["mart_produtividade_tecnico"]
-    por_chave = {(r["competencia"], r["technician_id"]): r for r in mart.collect()}
+    mart = build_gold(_silver(spark, settings))["mart_technician_productivity"]
+    por_chave = {(r["cycle"], r["technician_id"]): r for r in mart.collect()}
     # março: T100 resolveu 2, T101 resolveu 1
-    assert por_chave[("2026-03", "T100")]["resolvidos"] == 2
+    assert por_chave[("2026-03", "T100")]["resolved"] == 2
     assert por_chave[("2026-03", "T100")]["rank_volume"] == 1
     assert por_chave[("2026-03", "T101")]["rank_volume"] == 2
     # abril: T100 resolveu 1, T101 nenhum — ranking é por ciclo, não global
@@ -116,16 +116,16 @@ def test_produtividade_rankeia_dentro_do_ciclo(spark, settings):
 
 
 def test_sla_categoria_participacao_soma_100_por_ciclo(spark, settings):
-    mart = build_gold(_silver(spark, settings))["mart_sla_categoria"]
+    mart = build_gold(_silver(spark, settings))["mart_category_sla"]
     somas: dict[str, float] = {}
     for r in mart.collect():
-        somas[r["competencia"]] = somas.get(r["competencia"], 0.0) + float(r["pct_do_volume_no_ciclo"])
+        somas[r["cycle"]] = somas.get(r["cycle"], 0.0) + float(r["pct_of_cycle_volume"])
     for ciclo, total in somas.items():
         assert abs(total - 100.0) < 0.5, ciclo  # tolerância de arredondamento
 
 
 def test_volume_diario_tem_media_movel(spark, settings):
-    mart = build_gold(_silver(spark, settings))["mart_volume_diario"]
-    assert "media_movel_7d" in mart.columns
+    mart = build_gold(_silver(spark, settings))["mart_daily_volume"]
+    assert "moving_avg_7d" in mart.columns
     # dias distintos: 01/mar, 02/abr, 15/abr, 30/abr
     assert mart.count() == 4

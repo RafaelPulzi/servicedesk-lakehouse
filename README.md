@@ -37,7 +37,7 @@ Um **lakehouse** na arquitetura medallion que ingere o dado cru, limpa, modela e
  SILVER (Delta)  ──  1 linha por chamado (estado atual), partição ano/mês
    │  Spark SQL: CTEs + window functions (RANK por ciclo, média móvel 7d)
    ▼
- GOLD (Delta)    ──  fato_chamados + marts POR CICLO (KPIs, SLA, produtividade,
+ GOLD (Delta)    ──  fact_tickets + marts POR CICLO (KPIs, SLA, produtividade,
    │                 backlog e backlog estourado)
    │  carga da camada de consumo (marts + fato para drill-down)
    ▼

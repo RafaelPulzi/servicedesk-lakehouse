@@ -112,9 +112,9 @@ def test_within_sla_nulo_para_cancelado_e_aberto(spark, settings):
 def test_deriva_competencia_pelo_mes_de_abertura(spark, settings):
     df = clean(spark.createDataFrame(_rows()), settings)
     por_id = {r["ticket_id"]: r for r in df.collect()}
-    assert por_id["CH3"]["competencia"] == "2026-02"
+    assert por_id["CH3"]["cycle"] == "2026-02"
     # CH1 abriu em janeiro e resolveu em fevereiro: competência é janeiro
-    assert por_id["CH1"]["competencia"] == "2026-01"
+    assert por_id["CH1"]["cycle"] == "2026-01"
 
 
 def test_deriva_resolution_hours(spark, settings):
