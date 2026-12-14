@@ -21,7 +21,9 @@ WITH ref AS (
 SELECT
     t.ticket_id, t.opened_at, t.closed_at, t.opened_date, t.cycle,
     t.channel, t.category, t.priority, t.technician_id, t.technician_name,
-    t.site, t.status, t.reopened, t.first_response_minutes,
+    t.site, t.status, t.reopened,
+    t.first_response_minutes, t.first_response_hours,
+    t.first_response_sla_hours, t.within_first_response_sla,
     t.resolution_minutes, t.resolution_hours, t.sla_hours, t.within_sla,
     t.satisfaction_score, r.reference_date,
     CASE WHEN t.status IN ('Aberto', 'Em Andamento')
@@ -43,6 +45,7 @@ SELECT
     SUM(CASE WHEN status IN ('Aberto', 'Em Andamento') THEN 1 ELSE 0 END) AS backlog,
     SUM(CASE WHEN breached_backlog THEN 1 ELSE 0 END)            AS breached_backlog,
     ROUND(AVG(CASE WHEN within_sla THEN 1.0 WHEN NOT within_sla THEN 0.0 END) * 100, 1) AS pct_within_sla,
+    ROUND(AVG(CASE WHEN within_first_response_sla THEN 1.0 WHEN NOT within_first_response_sla THEN 0.0 END) * 100, 1) AS pct_within_first_response_sla,
     ROUND(AVG(CASE WHEN status = 'Resolvido' THEN resolution_hours END), 2)             AS avg_resolution_hours,
     ROUND(AVG(CASE WHEN status = 'Resolvido' THEN CAST(satisfaction_score AS DOUBLE) END), 2) AS avg_satisfaction,
     ROUND(AVG(CASE WHEN status = 'Resolvido' THEN CASE WHEN reopened THEN 1.0 ELSE 0.0 END END) * 100, 1) AS reopen_rate_pct,

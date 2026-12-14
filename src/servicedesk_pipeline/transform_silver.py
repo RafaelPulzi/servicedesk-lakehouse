@@ -5,9 +5,12 @@ O que a silver resolve, em cima da bronze:
   * reduz cada ``ticket_id`` à sua **última versão** (o mesmo chamado aparece
     em exports sucessivos com estados diferentes — vale o export mais recente);
   * descarta registros com duração inválida (resolution < 0);
-  * deriva colunas de análise (resolution_hours, competência, partições) e a
-    flag de SLA (``within_sla``) — que só existe para chamados Resolvidos:
-    cancelados e abertos ficam fora do universo da métrica (ver GLOSSARY.md).
+  * deriva colunas de análise (resolution_hours, competência, partições) e as
+    duas flags de SLA. ``within_sla`` (resolução) só existe para chamados
+    Resolvidos: cancelados e abertos ficam fora do universo da métrica.
+    ``within_first_response_sla`` tem universo diferente — só exige primeira
+    resposta registrada, porque o primeiro contato acontece com o chamado
+    ainda aberto (ver GLOSSARY.md).
 
 O gate de qualidade roda ANTES da escrita: se uma checagem crítica falha, nem
 a silver é persistida (ADR 0001).
@@ -69,9 +72,17 @@ def clean(df: DataFrame, settings: Settings) -> DataFrame:
             "resolution_hours", F.round(F.col("resolution_minutes") / 60.0, 2)
         )
         .withColumn("opened_date", F.to_date("opened_at"))
-        # Prazo resolvido pela política de SLA (ADR 0005): chave composta
-        # configurável, com fallback explícito — nunca nulo por omissão.
+        .withColumn(
+            "first_response_hours", F.round(F.col("first_response_minutes") / 60.0, 2)
+        )
+        # Prazos resolvidos pela política de SLA (ADR 0005): chave composta
+        # configurável, com fallback explícito — nunca nulos por omissão. O
+        # prazo de primeira resposta é independente do de resolução, e é nulo
+        # quando a política não o declara.
         .withColumn("sla_hours", settings.sla_policy.resolution_hours_expr())
+        .withColumn(
+            "first_response_sla_hours", settings.sla_policy.first_response_hours_expr()
+        )
         # within_sla só para Resolvidos; cancelados/abertos ficam nulos (fora
         # do universo da métrica — ver GLOSSARY.md "Dentro do SLA").
         .withColumn(
@@ -81,6 +92,19 @@ def clean(df: DataFrame, settings: Settings) -> DataFrame:
                 & F.col("resolution_hours").isNotNull()
                 & F.col("sla_hours").isNotNull(),
                 F.col("resolution_hours") <= F.col("sla_hours"),
+            ),
+        )
+        # Aderência de primeira resposta: o universo é "tem primeira resposta
+        # registrada", e NÃO "está resolvido". Um chamado ainda aberto que foi
+        # atendido em 30min cumpriu o prazo de primeira resposta — é a
+        # diferença de universo entre os dois SLAs (ver GLOSSARY.md). Quem não
+        # tem o dado fica nulo: ausência não é descumprimento.
+        .withColumn(
+            "within_first_response_sla",
+            F.when(
+                F.col("first_response_hours").isNotNull()
+                & F.col("first_response_sla_hours").isNotNull(),
+                F.col("first_response_hours") <= F.col("first_response_sla_hours"),
             ),
         )
     )

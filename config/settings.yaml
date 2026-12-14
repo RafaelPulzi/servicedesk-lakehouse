@@ -59,6 +59,25 @@ sla_policy:
       - priority: Baixa
         hours: 72
 
+  # Prazo de PRIMEIRA RESPOSTA: até o primeiro contato do técnico com quem
+  # abriu o chamado, independente do prazo de resolução. Resolvido pela mesma
+  # chave acima.
+  #
+  # Bloco OPCIONAL: se a sua origem não registra o primeiro contato, remova-o
+  # inteiro — a aderência de primeira resposta fica nula no relatório, fora do
+  # universo da métrica, em vez de medida contra um prazo inventado.
+  first_response:
+    default_hours: 8
+    rules:
+      - priority: Crítica
+        hours: 1
+      - priority: Alta
+        hours: 2
+      - priority: Média
+        hours: 4
+      - priority: Baixa
+        hours: 8
+
 serving:
   # Carga das marts da camada gold para um banco relacional (camada de consumo).
   postgres:

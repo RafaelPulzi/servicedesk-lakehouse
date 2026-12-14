@@ -65,7 +65,7 @@ try:
     )
     kpi = kpis[kpis["cycle"] == ciclo].iloc[0]
 
-    c1, c2, c3, c4, c5, c6 = st.columns(6)
+    c1, c2, c3, c4, c5, c6, c7 = st.columns(7)
     c1.metric("Chamados", f"{int(kpi['total_tickets']):,}".replace(",", "."))
     c2.metric("Backlog", int(kpi["backlog"]))
     c3.metric(
@@ -79,10 +79,19 @@ try:
         help="Só chamados resolvidos; cancelados e abertos ficam fora do universo da métrica.",
     )
     c5.metric(
+        "1ª resposta no prazo",
+        "—"
+        if pd.isna(kpi["pct_within_first_response_sla"])
+        else f"{kpi['pct_within_first_response_sla']:.1f}%",
+        help="Aderência ao prazo até o primeiro contato do técnico. Universo diferente do "
+        "SLA de resolução: conta todo chamado com primeira resposta registrada, inclusive "
+        "os ainda abertos. Vazio quando a política de SLA não declara esse prazo.",
+    )
+    c6.metric(
         "Satisfação média",
         "—" if pd.isna(kpi["avg_satisfaction"]) else f"{kpi['avg_satisfaction']:.2f}/5",
     )
-    c6.metric(
+    c7.metric(
         "Taxa de reabertura",
         "—" if pd.isna(kpi["reopen_rate_pct"]) else f"{kpi['reopen_rate_pct']:.1f}%",
     )

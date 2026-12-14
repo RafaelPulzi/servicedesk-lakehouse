@@ -53,6 +53,9 @@ SELECT
     t.status,
     t.reopened,
     t.first_response_minutes,
+    t.first_response_hours,
+    t.first_response_sla_hours,
+    t.within_first_response_sla,
     t.resolution_minutes,
     t.resolution_hours,
     t.sla_hours,
@@ -72,7 +75,9 @@ CROSS JOIN ref r
 
 # mart_cycle_kpi — o "cabeçalho" do relatório, uma linha por competência.
 # AVG(CASE WHEN ... WHEN NOT ... END) preserva nulos: cancelados e abertos não
-# entram no denominador do SLA (um ELSE 0 os contaria como "fora do SLA").
+# entram no denominador do SLA (um ELSE 0 os contaria como "fora do SLA"). O
+# mesmo vale para a primeira resposta, cujo universo é outro: chamado sem
+# primeiro contato registrado não é descumprimento, é ausência de dado.
 SQL_MART_CYCLE_KPI = """
 SELECT
     cycle,
@@ -82,6 +87,7 @@ SELECT
     SUM(CASE WHEN status IN ('Aberto', 'Em Andamento') THEN 1 ELSE 0 END) AS backlog,
     SUM(CASE WHEN breached_backlog THEN 1 ELSE 0 END)            AS breached_backlog,
     ROUND(AVG(CASE WHEN within_sla THEN 1.0 WHEN NOT within_sla THEN 0.0 END) * 100, 1) AS pct_within_sla,
+    ROUND(AVG(CASE WHEN within_first_response_sla THEN 1.0 WHEN NOT within_first_response_sla THEN 0.0 END) * 100, 1) AS pct_within_first_response_sla,
     ROUND(AVG(CASE WHEN status = 'Resolvido' THEN resolution_hours END), 2)             AS avg_resolution_hours,
     ROUND(AVG(CASE WHEN status = 'Resolvido' THEN CAST(satisfaction_score AS DOUBLE) END), 2) AS avg_satisfaction,
     ROUND(AVG(CASE WHEN status = 'Resolvido' THEN CASE WHEN reopened THEN 1.0 ELSE 0.0 END END) * 100, 1) AS reopen_rate_pct,

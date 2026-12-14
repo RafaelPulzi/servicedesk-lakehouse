@@ -64,7 +64,7 @@ A mesma base de código roda em três lugares, só mudando configuração:
 - Dado sujo é tratado de forma explícita: duplicatas, caixa inconsistente, durações negativas e satisfação em branco são injetados na origem e absorvidos pelas camadas.
 - **Gate de qualidade que roda ANTES de persistir a silver** (unicidade de chave, domínios de status/prioridade derivados de fonte única, coerência do ciclo de vida, faixa de satisfação) e **para o pipeline** em vez de publicar dado ruim ([ADR 0001](docs/adr/0001-gate-de-qualidade-que-para.md)).
 - **34 testes automatizados (pytest)** e **CI no GitHub Actions** rodando testes + smoke do pipeline a cada push.
-- Camada gold entrega o relatório **por ciclo** (mês de competência): KPIs com backlog e **backlog estourado** (abertos já além do SLA — a métrica mais acionável do painel), aderência a SLA por categoria, produtividade por técnico com ranking dentro do ciclo, volume diário com média móvel de 7 dias, e o fato servido no Postgres para drill-down.
+- Camada gold entrega o relatório **por ciclo** (mês de competência): KPIs com backlog e **backlog estourado** (abertos já além do SLA — a métrica mais acionável do painel), aderência ao SLA de resolução e ao de **primeira resposta** (prazos independentes, universos diferentes), aderência a SLA por categoria, produtividade por técnico com ranking dentro do ciclo, volume diário com média móvel de 7 dias, e o fato servido no Postgres para drill-down.
 
 > **Nota sobre os dados:** a origem real (chamados corporativos) está sob NDA e não pode ser publicada. O projeto inclui um **simulador** ([`generate_data.py`](src/servicedesk_pipeline/generate_data.py)) que recria a estrutura e as imperfeições típicas desses dados — sem expor nada de cliente.
 

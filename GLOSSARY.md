@@ -50,8 +50,12 @@ _Avoid_: tabela de SLA, matriz de prazos
 O prazo máximo de resolução de um chamado, em horas, resolvido pela política de SLA.
 
 **Primeira resposta** (`first_response`):
-O tempo entre a abertura do chamado e o primeiro contato do técnico com quem o abriu. Tem prazo próprio na política de SLA, independente do prazo de resolução.
+O tempo entre a abertura do chamado e o primeiro contato do técnico com quem o abriu. Tem prazo próprio na política de SLA, independente do prazo de resolução: um chamado pode ser atendido rápido e resolvido devagar, ou o contrário.
 _Avoid_: primeiro atendimento, TMA inicial
+
+**Dentro do SLA de primeira resposta** (`within_first_response_sla`):
+Um chamado cuja primeira resposta não ultrapassou o prazo da sua política. O universo é **diferente** do de "Dentro do SLA": basta haver primeira resposta registrada. Um chamado ainda aberto que foi atendido em 30 minutos cumpriu o prazo, e um cancelado que chegou a ser atendido também — porque o primeiro contato já aconteceu e o prazo dele já valia. Chamado sem primeira resposta registrada fica fora do universo: ausência de dado não é descumprimento. Quando a política não declara prazo de primeira resposta, a métrica inteira é nula.
+_Avoid_: TMA no prazo, primeiro atendimento dentro do SLA
 
 **Dentro do SLA** (`within_sla`):
 Um chamado *encerrado como resolvido* cujo tempo de resolução não ultrapassou o SLA da sua política. Chamados cancelados e chamados ainda abertos não são "dentro" nem "fora" do SLA: ficam fora do universo da métrica (o aberto ainda não tem resultado).
