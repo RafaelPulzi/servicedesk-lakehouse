@@ -29,6 +29,7 @@ import yaml
 
 from .cycles import resolve_anchor
 from .domain import load_status_map
+from .marts import ExtraMart, load_extra_marts
 from .quality_checks import QualityConfig, load_quality_config
 from .sla import SlaPolicy, load_policy
 
@@ -122,6 +123,15 @@ class Settings:
         return os.getenv(
             "SOURCE_ADAPTER", (self.raw.get("source") or {}).get("adapter", "reference")
         )
+
+    # --- marts adicionais do adotante --------------------------------------
+    @property
+    def extra_marts(self) -> tuple[ExtraMart, ...]:
+        """Marts declaradas pelo adotante em `marts.extra` (ADR 0006).
+
+        O catálogo núcleo não é configurável: estas se somam a ele.
+        """
+        return load_extra_marts((self.raw.get("marts") or {}).get("extra"))
 
     # --- gate de qualidade ------------------------------------------------
     @property

@@ -98,7 +98,10 @@ the contract**:
 
 **Their columns are not part of the contract.** Mart columns track whatever the
 example dashboard needs and will change. If you depend on a specific number,
-derive it from `fact_tickets`. That is what the fact is for.
+derive it from `fact_tickets`. That is what the fact is for — and `marts.extra`
+in your configuration is how you materialize that derivation as a mart of your
+own, named by you and built in the same gold write as the core catalog. Your SQL
+can read `fact_tickets`, the core marts, and any extra mart declared before it.
 
 ## What is guaranteed, and what is not
 
@@ -109,6 +112,7 @@ Guaranteed, and changeable only in a major version:
 - the four canonical `status` codes
 - the names of the core marts
 - the grain: one row per ticket, current state as of `reference_date`
+- that these names stay queryable from the SQL of an extra mart (`marts.extra`)
 
 Explicitly **not** guaranteed:
 

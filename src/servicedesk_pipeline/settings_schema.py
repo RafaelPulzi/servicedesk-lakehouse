@@ -176,6 +176,7 @@ KNOWN_KEYS: dict[str, set[str]] = {
     "quality": {"severity", "satisfaction"},
     "sla_policy": {"key", "resolution", "first_response"},
     "serving": {"postgres"},
+    "marts": {"extra"},
 }
 KNOWN_SECTIONS = {*KNOWN_KEYS, "project", "status_map"}
 
@@ -275,6 +276,7 @@ def validate_settings(settings) -> None:  # noqa: ANN001
         ("cycle.anchor", lambda: settings.cycle_anchor_column),
         ("sla_policy", lambda: settings.sla_policy),
         ("quality", lambda: settings.quality),
+        ("marts.extra", lambda: settings.extra_marts),
     ):
         try:
             acesso()

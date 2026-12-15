@@ -67,7 +67,12 @@ def reconstruct_edition(bronze: DataFrame, ciclo: str, settings: Settings) -> Ed
     bronze_cortada = bronze.where(F.to_timestamp("export_date") <= F.lit(corte))
 
     silver = clean(bronze_cortada, settings)
-    return Edicao(ciclo=ciclo, silver=silver, models=build_gold(silver))
+    # As marts do adotante entram aqui também: uma edição reconstruída que
+    # trouxesse menos marts que a execução normal seria uma gold diferente com
+    # cara de igual.
+    return Edicao(
+        ciclo=ciclo, silver=silver, models=build_gold(silver, settings.extra_marts)
+    )
 
 
 def run(spark: SparkSession, settings: Settings, ciclo: str) -> Edicao:
