@@ -93,6 +93,13 @@ python -m servicedesk_pipeline.run_pipeline
 streamlit run dashboard/app.py          # abre o painel em http://localhost:8501
 ```
 
+> **O dashboard é um exemplo, não um produto.** Ele existe para mostrar que o
+> [contrato público](docs/contracts/fact-tickets.md) basta para construir uma
+> camada de consumo — ele lê só `fact_tickets` e as marts núcleo. Não há promessa
+> de estabilidade sobre ele: layout, gráficos e cortes vão divergir do gosto da
+> sua operação. Troque-o pelo seu. Todo o texto de interface está em
+> `dashboard/locale_pt_br.py`, então adotar em outro idioma é trocar um arquivo.
+
 > O primeiro run com `TABLE_FORMAT=delta` baixa os JARs do Delta Lake via Maven (precisa de internet).
 
 ### Opção C — produção: AWS S3 + Databricks
@@ -122,9 +129,11 @@ src/servicedesk_pipeline/
 ├── quality_checks.py    # checagens de qualidade (gate — ADR 0001)
 ├── load_postgres.py     # gold -> PostgreSQL (camada de consumo)
 └── run_pipeline.py      # orquestrador (CLI)
-dashboard/app.py         # painel Streamlit (por ciclo, com drill-down de backlog)
+dashboard/app.py         # ⚠️ EXEMPLO, não produto: painel Streamlit que consome
+                         #    só o contrato público. Sem promessa de estabilidade —
+                         #    troque-o pelo seu. Texto todo em locale_pt_br.py
 sql/gold_models.sql      # SQL analítico documentado (espelha o transform_gold)
-tests/                   # 186 testes (pytest)
+tests/                   # 200 testes (pytest)
 notebooks/databricks_job.py   # entry-point do Job no Databricks (S3/Delta)
 .github/workflows/ci.yml # CI: testes + smoke do pipeline
 docs/contracts/          # ⭐ contrato público de fact_tickets (leia antes de escrever SQL)
