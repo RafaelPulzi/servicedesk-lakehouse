@@ -45,6 +45,14 @@ ingestion:
 # edição exige `full_export`.
 source:
   adapter: reference
+  # Opções DO ADAPTADOR. O núcleo não as interpreta: repassa o mapa, e o
+  # adaptador recusa o que não entende. Cada adaptador documenta as suas.
+  #
+  #   adapter: csv_files
+  #   options:
+  #     directory: ./data/exports   # um CSV por export, nomeado em ordem
+  #     delimiter: ";"
+  options: {}
 
 # Marts ADICIONAIS do adotante (ADR 0006).
 #
