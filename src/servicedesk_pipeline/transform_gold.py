@@ -22,10 +22,13 @@ as colunas derivadas de backlog — uma fonte única para as regras.
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from pyspark.sql import DataFrame, SparkSession
 
 from .config import Settings
 from .io_utils import read_table, write_table
+from .marts import ExtraMart, MartSqlError
 
 # ---------------------------------------------------------------------------
 # Consultas SQL (espelhadas em sql/gold_models.sql para documentação).
@@ -181,8 +184,15 @@ MART_MODELS = {
 GOLD_MODELS = {"fact_tickets": SQL_FACT_TICKETS, **MART_MODELS}
 
 
-def build_gold(silver: DataFrame) -> dict[str, DataFrame]:
-    """Constrói o fato e todas as marts a partir da silver. Função pura (testável)."""
+def build_gold(
+    silver: DataFrame, extra_marts: Sequence[ExtraMart] = ()
+) -> dict[str, DataFrame]:
+    """Constrói o fato, as marts núcleo e as do adotante. Função pura (testável).
+
+    Recebe as marts adicionais já lidas, e **não** o Settings inteiro, de
+    propósito: assim o catálogo núcleo é estruturalmente impossível de
+    configurar. As marts núcleo são estendidas, não substituídas (ADR 0006).
+    """
     spark = silver.sparkSession
     silver.createOrReplaceTempView("silver_tickets")
     fato = spark.sql(SQL_FACT_TICKETS)
@@ -190,12 +200,45 @@ def build_gold(silver: DataFrame) -> dict[str, DataFrame]:
     models: dict[str, DataFrame] = {"fact_tickets": fato}
     for name, sql in MART_MODELS.items():
         models[name] = spark.sql(sql)
+        # Registra para que o SQL do adotante alcance as marts núcleo pelos
+        # nomes do contrato público.
+        models[name].createOrReplaceTempView(name)
+
+    for mart in extra_marts:
+        models[mart.name] = _build_extra(spark, mart)
+        # Registrada também: uma mart adicional pode se apoiar na anterior, na
+        # ordem em que foram declaradas.
+        models[mart.name].createOrReplaceTempView(mart.name)
+
     return models
+
+
+def _build_extra(spark: SparkSession, mart: ExtraMart) -> DataFrame:
+    """Executa o SQL do adotante, culpando a mart DELE quando falha.
+
+    Sem isto, um erro de digitação na consulta dele viria como AnalysisException
+    do Spark, e ele teria que descobrir de qual das suas marts veio.
+    """
+    try:
+        df = spark.sql(mart.sql)
+        df.schema  # força a análise aqui, e não no write
+        return df
+    except MartSqlError:
+        raise
+    except Exception as exc:
+        raise MartSqlError(
+            f"{mart.name}: o SQL desta mart adicional falhou.\n"
+            f"  causa: {exc}\n"
+            "  Ela é declarada em marts.extra na configuração. O SQL pode "
+            "consultar fact_tickets, as marts núcleo "
+            f"({', '.join(MART_MODELS)}) e as marts adicionais declaradas antes "
+            "dela — ver docs/contracts/fact-tickets.md."
+        ) from exc
 
 
 def run(spark: SparkSession, settings: Settings) -> dict[str, DataFrame]:
     silver = read_table(spark, settings.table_path("silver", "tickets"), settings)
-    models = build_gold(silver)
+    models = build_gold(silver, settings.extra_marts)
     for name, df in models.items():
         target = settings.table_path("gold", name)
         write_table(df, target, settings, mode="overwrite")

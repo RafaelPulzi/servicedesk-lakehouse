@@ -46,6 +46,29 @@ ingestion:
 source:
   adapter: reference
 
+# Marts ADICIONAIS do adotante (ADR 0006).
+#
+# O catálogo de marts do núcleo é fechado de propósito: a opinião sobre quais
+# são as métricas certas de Service Desk é o valor do projeto. Você não
+# substitui uma mart núcleo — você acrescenta as suas.
+#
+# Cada mart tem um nome (vira tabela na gold) e um SQL que pode consultar
+# `fact_tickets`, as marts núcleo e as marts adicionais declaradas antes dela.
+# Os nomes consultáveis são os do contrato público: docs/contracts/fact-tickets.md
+#
+# marts:
+#   extra:
+#     - name: mart_sla_por_site
+#       sql: |
+#         SELECT cycle, site,
+#                COUNT(*) AS total_tickets,
+#                ROUND(100.0 * AVG(CASE WHEN within_sla THEN 1.0 ELSE 0.0 END), 1) AS pct_within_sla
+#         FROM fact_tickets
+#         WHERE site IS NOT NULL
+#         GROUP BY cycle, site
+marts:
+  extra: []
+
 # Gate de qualidade (ADR 0001, estendido pelo ADR 0003).
 #
 # O gate PARA o pipeline quando uma checagem falha: nenhum relatório é melhor
