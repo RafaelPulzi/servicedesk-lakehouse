@@ -1,12 +1,24 @@
-"""Dashboard de chamados de Service Desk (Streamlit).
+"""Dashboard de chamados de Service Desk (Streamlit) — **EXEMPLO, não produto**.
 
-Lê as tabelas da camada gold. Por padrão lê do PostgreSQL (camada de consumo);
-se o banco não estiver disponível, cai para a leitura direta dos Parquet/Delta
-da gold no sistema de arquivos — assim o dashboard sobe mesmo sem Postgres.
+Este painel existe por dois motivos, e nenhum deles é "ser o dashboard do
+projeto":
 
-O painel é por **ciclo** (mês de competência), como o relatório gerencial que
-ele substitui. A âncora da competência — abertura ou encerramento — vem da
-configuração e muda o que o painel diz sobre backlog. Ver GLOSSARY.md.
+  1. **Demonstrar que o contrato público basta.** Ele lê apenas `fact_tickets` e
+     as marts núcleo, pelos nomes de docs/contracts/fact-tickets.md — nada da
+     silver, nada marcado como detalhe interno. Se ele precisasse espiar o
+     interior do pipeline, o contrato não seria suficiente para construir uma
+     camada de consumo, e isso seria um defeito do contrato.
+  2. **Ser substituível.** Layout, quais gráficos e que cortes vão divergir do
+     gosto de cada operação, e devem mesmo. Não há promessa de estabilidade
+     sobre este arquivo.
+
+Por isso ele também não tem **nenhum literal de interface**: todo o texto vem do
+dicionário de locale (`locale_pt_br.py`), e quem adota em outro idioma troca só
+aquele arquivo. `tests/test_dashboard_example.py` garante as duas coisas.
+
+Lê do PostgreSQL (camada de consumo); se o banco não estiver disponível, cai
+para os Parquet/Delta da gold no sistema de arquivos — assim o painel sobe mesmo
+sem Postgres.
 
 Execução:
     streamlit run dashboard/app.py
@@ -24,10 +36,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from servicedesk_pipeline.config import load_settings  # noqa: E402
+from servicedesk_pipeline.contract import CORE_MARTS  # noqa: E402
 
-from locale_pt_br import status_label  # noqa: E402
+from locale_pt_br import UNKNOWN, column_labels, status_label, t  # noqa: E402
 
-st.set_page_config(page_title="Service Desk — Painel", layout="wide", page_icon="🛠️")
+# Os nomes que este painel consome são os do contrato público, e só eles.
+FACT = "fact_tickets"
+MART_CYCLE_KPI, MART_TECHNICIAN, MART_CATEGORY, MART_DAILY = CORE_MARTS
+
+st.set_page_config(page_title=t("page.title"), layout="wide", page_icon="🛠️")
 SETTINGS = load_settings()
 
 
@@ -44,23 +61,34 @@ def load_table(name: str) -> pd.DataFrame:
             engine.dispose()
             return df
         except Exception as exc:  # noqa: BLE001
-            st.sidebar.warning(f"Postgres indisponível ({exc}); lendo arquivos gold.")
+            st.sidebar.warning(t("sidebar.postgres_down", erro=exc))
 
     path = SETTINGS.table_path("gold", name)
     # Leitura via pandas/pyarrow (parquet). Para Delta, use delta-rs/connector.
     return pd.read_parquet(path)
 
 
-st.title("🛠️ Painel de Chamados — Service Desk")
-st.caption(
-    "Relatório gerencial automatizado pelo pipeline lakehouse "
-    "(bronze → silver → gold). Substitui a consolidação manual em planilhas."
-)
+def show_table(df: pd.DataFrame) -> None:
+    """Exibe uma tabela com os cabeçalhos traduzidos pelo locale."""
+    st.dataframe(
+        df.rename(columns=column_labels(df.columns)),
+        use_container_width=True,
+        hide_index=True,
+    )
+
+
+def pct(valor) -> str:
+    return UNKNOWN if pd.isna(valor) else t("kpi.percent", valor=valor)
+
+
+st.title(t("app.title"))
+st.caption(t("app.caption"))
+st.info(t("app.example_banner"))
 
 ANCORA_POR_ENCERRAMENTO = SETTINGS.cycle_anchor_column == "closed_at"
 
 try:
-    kpis = load_table("mart_cycle_kpi").sort_values("cycle")
+    kpis = load_table(MART_CYCLE_KPI).sort_values("cycle")
 
     # Sob âncora de encerramento, chamado ainda aberto não tem competência: a
     # mart traz uma linha de ciclo nulo com todo o backlog. Ela é separada do
@@ -70,95 +98,70 @@ try:
     kpis = kpis[kpis["cycle"].notna()]
 
     ciclos = list(kpis["cycle"])
-    ciclo = st.sidebar.selectbox(
-        "Ciclo (mês de competência)", ciclos, index=len(ciclos) - 1
+    ciclo = st.sidebar.selectbox(t("sidebar.cycle"), ciclos, index=len(ciclos) - 1)
+    st.sidebar.caption(
+        t("sidebar.anchor_closed" if ANCORA_POR_ENCERRAMENTO else "sidebar.anchor_opened")
     )
-    if ANCORA_POR_ENCERRAMENTO:
-        st.sidebar.caption(
-            "Competência = mês de **encerramento** do chamado. Chamados ainda "
-            "abertos não pertencem a ciclo nenhum — o backlog não é atribuível "
-            "a um mês com esta âncora."
-        )
-    else:
-        st.sidebar.caption(
-            "Competência = mês de **abertura** do chamado. Chamados abertos no "
-            "ciclo e resolvidos depois atualizam o relatório retroativamente."
-        )
 
     if not sem_competencia.empty:
-        fora = int(sem_competencia["total_tickets"].sum())
-        st.warning(
-            f"**{fora} chamado(s) sem competência** — ainda abertos, e a âncora "
-            "configurada é o encerramento. Eles não entram em nenhum ciclo abaixo. "
-            "Para ver o backlog por mês, use a âncora de abertura."
-        )
+        st.warning(t("warn.no_cycle", total=int(sem_competencia["total_tickets"].sum())))
 
     kpi = kpis[kpis["cycle"] == ciclo].iloc[0]
 
     c1, c2, c3, c4, c5, c6, c7 = st.columns(7)
-    c1.metric("Chamados", f"{int(kpi['total_tickets']):,}".replace(",", "."))
-    c2.metric("Backlog", int(kpi["backlog"]))
+    c1.metric(t("kpi.total"), f"{int(kpi['total_tickets']):,}".replace(",", "."))
+    c2.metric(t("kpi.backlog"), int(kpi["backlog"]))
     c3.metric(
-        "Backlog estourado",
-        int(kpi["breached_backlog"]),
-        help="Chamados ainda abertos cuja idade já passou do SLA da prioridade — onde agir primeiro.",
+        t("kpi.breached"), int(kpi["breached_backlog"]), help=t("kpi.breached.help")
     )
     c4.metric(
-        "Dentro do SLA",
-        "—" if pd.isna(kpi["pct_within_sla"]) else f"{kpi['pct_within_sla']:.1f}%",
-        help="Só chamados resolvidos; cancelados e abertos ficam fora do universo da métrica.",
+        t("kpi.within_sla"), pct(kpi["pct_within_sla"]), help=t("kpi.within_sla.help")
     )
     c5.metric(
-        "1ª resposta no prazo",
-        "—"
-        if pd.isna(kpi["pct_within_first_response_sla"])
-        else f"{kpi['pct_within_first_response_sla']:.1f}%",
-        help="Aderência ao prazo até o primeiro contato do técnico. Universo diferente do "
-        "SLA de resolução: conta todo chamado com primeira resposta registrada, inclusive "
-        "os ainda abertos. Vazio quando a política de SLA não declara esse prazo.",
+        t("kpi.first_response"),
+        pct(kpi["pct_within_first_response_sla"]),
+        help=t("kpi.first_response.help"),
     )
     c6.metric(
-        "Satisfação média",
-        "—" if pd.isna(kpi["avg_satisfaction"]) else f"{kpi['avg_satisfaction']:.2f}/5",
+        t("kpi.satisfaction"),
+        UNKNOWN
+        if pd.isna(kpi["avg_satisfaction"])
+        else t("kpi.satisfaction.value", valor=kpi["avg_satisfaction"]),
     )
-    c7.metric(
-        "Taxa de reabertura",
-        "—" if pd.isna(kpi["reopen_rate_pct"]) else f"{kpi['reopen_rate_pct']:.1f}%",
-    )
+    c7.metric(t("kpi.reopen_rate"), pct(kpi["reopen_rate_pct"]))
 
     col_a, col_b = st.columns(2)
     with col_a:
-        st.subheader("Evolução por ciclo")
+        st.subheader(t("section.evolution"))
         evolucao = kpis.set_index("cycle")[
             ["total_tickets", "resolved", "backlog", "breached_backlog"]
         ]
-        st.line_chart(evolucao)
+        st.line_chart(evolucao.rename(columns=column_labels(evolucao.columns)))
     with col_b:
-        st.subheader(f"Volume diário em {ciclo} (média móvel 7d)")
-        vol = load_table("mart_daily_volume")
+        st.subheader(t("section.daily_volume", ciclo=ciclo))
+        vol = load_table(MART_DAILY)
         vol["opened_date"] = vol["opened_date"].astype(str)
         vol_ciclo = vol[vol["opened_date"].str.startswith(ciclo)].sort_values("opened_date")
-        st.line_chart(vol_ciclo.set_index("opened_date")[["total_tickets", "moving_avg_7d"]])
+        serie = vol_ciclo.set_index("opened_date")[["total_tickets", "moving_avg_7d"]]
+        st.line_chart(serie.rename(columns=column_labels(serie.columns)))
 
     col_c, col_d = st.columns(2)
     with col_c:
-        st.subheader(f"Aderência a SLA por categoria — {ciclo}")
-        sla = load_table("mart_category_sla")
-        sla_ciclo = sla[sla["cycle"] == ciclo].drop(columns=["cycle"])
-        st.dataframe(sla_ciclo, use_container_width=True, hide_index=True)
+        st.subheader(t("section.category_sla", ciclo=ciclo))
+        sla = load_table(MART_CATEGORY)
+        show_table(sla[sla["cycle"] == ciclo].drop(columns=["cycle"]))
     with col_d:
-        st.subheader(f"Produtividade por técnico — {ciclo} (top 10)")
-        tech = load_table("mart_technician_productivity")
-        tech_ciclo = (
+        st.subheader(t("section.technicians", ciclo=ciclo))
+        tech = load_table(MART_TECHNICIAN)
+        show_table(
             tech[tech["cycle"] == ciclo]
             .sort_values("rank_volume")
             .drop(columns=["cycle"])
             .head(10)
         )
-        st.dataframe(tech_ciclo, use_container_width=True, hide_index=True)
 
-    st.subheader(f"🔥 Backlog estourado — {ciclo}")
-    fato = load_table("fact_tickets")
+    st.subheader(t("section.breached", ciclo=ciclo))
+    fato = load_table(FACT)
     estourados = fato[
         (fato["cycle"] == ciclo) & (fato["breached_backlog"] == True)  # noqa: E712
     ][
@@ -166,15 +169,11 @@ try:
          "technician_name", "sla_hours", "age_hours"]
     ].sort_values("age_hours", ascending=False)
     # O fato guarda o código canônico; o rótulo em pt-BR é apresentação e vem
-    # do dicionário de locale (ver locale_pt_br.py).
+    # do dicionário de locale.
     estourados = estourados.assign(status=estourados["status"].map(status_label))
     if estourados.empty:
-        st.success("Nenhum chamado aberto além do prazo neste ciclo. 🎉")
+        st.success(t("section.breached.empty"))
     else:
-        st.dataframe(estourados, use_container_width=True, hide_index=True)
+        show_table(estourados)
 except Exception as exc:  # noqa: BLE001
-    st.error(
-        "Não foi possível carregar as tabelas gold. Rode o pipeline primeiro:\n\n"
-        "`python -m servicedesk_pipeline.run_pipeline`\n\n"
-        f"Detalhe: {exc}"
-    )
+    st.error(t("error.no_gold", erro=exc))
