@@ -116,14 +116,17 @@ src/servicedesk_pipeline/
 ├── ingest_bronze.py     # exports do adaptador -> bronze (append-only, export a export)
 ├── transform_silver.py  # bronze -> silver (limpeza, última versão, SLA) + gate pré-write
 ├── transform_gold.py    # silver -> gold (Spark SQL: fato + marts por ciclo)
+├── settings_schema.py   # validação fail-fast da configuração (antes do Spark)
+├── contract.py          # ⭐ o contrato público declarado em código (ADR 0006)
 ├── quality_checks.py    # checagens de qualidade (gate — ADR 0001)
 ├── load_postgres.py     # gold -> PostgreSQL (camada de consumo)
 └── run_pipeline.py      # orquestrador (CLI)
 dashboard/app.py         # painel Streamlit (por ciclo, com drill-down de backlog)
 sql/gold_models.sql      # SQL analítico documentado (espelha o transform_gold)
-tests/                   # 143 testes (pytest)
+tests/                   # 156 testes (pytest)
 notebooks/databricks_job.py   # entry-point do Job no Databricks (S3/Delta)
 .github/workflows/ci.yml # CI: testes + smoke do pipeline
+docs/contracts/          # ⭐ contrato público de fact_tickets (leia antes de escrever SQL)
 GLOSSARY.md              # vocabulário canônico do domínio
 docs/adr/                # decisões de arquitetura registradas
 ```
