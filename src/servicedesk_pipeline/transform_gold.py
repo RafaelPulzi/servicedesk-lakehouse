@@ -62,8 +62,11 @@ SELECT
     t.within_sla,
     t.satisfaction_score,
     r.reference_date,
+    -- CAST explícito: sem ele o literal 3600.0 torna a expressão decimal(24,2),
+    -- um tipo que vazaria o ROUND para o contrato público. As demais colunas de
+    -- horas são double, e esta promete o mesmo (docs/contracts/fact-tickets.md).
     CASE WHEN t.status IN ('open', 'in_progress')
-         THEN ROUND((unix_timestamp(r.reference_date) - unix_timestamp(t.opened_at)) / 3600.0, 2)
+         THEN CAST(ROUND((unix_timestamp(r.reference_date) - unix_timestamp(t.opened_at)) / 3600.0, 2) AS double)
     END AS age_hours,
     CASE WHEN t.status IN ('open', 'in_progress')
          THEN (unix_timestamp(r.reference_date) - unix_timestamp(t.opened_at)) / 3600.0 > t.sla_hours
