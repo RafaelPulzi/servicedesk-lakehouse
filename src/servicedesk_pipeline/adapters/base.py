@@ -132,6 +132,7 @@ class SourceAdapter(ABC):
 # pelo caminho pontilhado da própria classe (ver `resolve_adapter`).
 BUILT_IN_ADAPTERS: dict[str, str] = {
     "reference": "servicedesk_pipeline.adapters.reference:ReferenceAdapter",
+    "csv_files": "servicedesk_pipeline.adapters.csv_files:CsvFilesAdapter",
 }
 
 
