@@ -10,7 +10,7 @@
 ![AWS S3](https://img.shields.io/badge/AWS%20S3-storage-569A31?logo=amazons3&logoColor=white)
 ![Databricks](https://img.shields.io/badge/Databricks-job-FF3621?logo=databricks&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-serving-4169E1?logo=postgresql&logoColor=white)
-![pytest](https://img.shields.io/badge/pytest-255%20tests-0A9EDC?logo=pytest&logoColor=white)
+![pytest](https://img.shields.io/badge/pytest-257%20tests-0A9EDC?logo=pytest&logoColor=white)
 ![CI](https://img.shields.io/badge/GitHub%20Actions-CI-2088FF?logo=githubactions&logoColor=white)
 
 </div>
@@ -204,6 +204,135 @@ run a subset, `--no-postgres` to skip the serving load, and
 
 ---
 
+## What happens when you run it
+
+Step by step, in order, with **where it stops** — because knowing where a
+pipeline refuses to continue is more useful than knowing where it succeeds.
+
+### Before Spark starts
+
+**1. Configuration is read and validated.** `config/settings.yaml`, then
+environment variables on top of it (`STORAGE_BACKEND`, `TABLE_FORMAT`,
+`CYCLE_ANCHOR`, `PG_*`…). Validation runs on the **effective** values, so an
+override from your scheduler is checked too.
+
+> ⛔ **Stops here** if a key is unknown, missing, of the wrong type, or outside
+> the accepted values — and reports *every* problem at once, naming each key.
+> This happens before the Spark session exists, so a typo costs a second
+> instead of several minutes.
+
+**2. The adapter is resolved** from `source.adapter`, and its import is verified.
+
+> ⛔ **Stops here** if the adapter cannot be imported or is not a `SourceAdapter`.
+
+**3. `source` step — the adapter materializes its load.** `adapter.prepare()`.
+The reference adapter simulates tickets and writes raw files; the CSV adapter
+only checks the directory exists; an API adapter does nothing. Still no Spark.
+
+**4. The Spark session starts.** Local or cluster, Delta or Parquet, according
+to configuration.
+
+### Bronze — what arrived, preserved
+
+**5. `bronze` step — each export is appended.** The adapter yields one `Export`
+per batch; each gets `_ingested_at`, `_source` and `_source_file` and is
+**appended**, never overwritten ([ADR 0002](docs/adr/0002-bronze-append-only-de-exports-completos.md)).
+Bronze accumulates the history of exports, so every version of every ticket
+survives — that is what makes rebuilding a past edition possible at all.
+
+Values stay exactly as the source wrote them. `Resolvido` is still `Resolvido`
+here: translating in bronze would mean a change to `status_map` rewrites history.
+
+> ⛔ **Stops here** if the adapter yields no export at all. Publishing an empty
+> gold is worse than failing.
+
+### Silver — one row per ticket, cleaned
+
+**6. `silver` step.** Bronze is read and passed through `clean()`, in this order:
+
+1. **types** — timestamps, integers, and `reopened` as boolean (your adapter may
+   deliver everything as text);
+2. **text standardization** — category title-cased, priority and status trimmed;
+3. **canonical translation** — your source's status words become `open`,
+   `in_progress`, `resolved`, `cancelled` via `status_map`. An unmapped value
+   **passes through unchanged**, on purpose, so the gate can name it;
+4. **impossible durations dropped** — negative resolution times. This happens
+   *before* deduplication, so an earlier valid version of the same ticket
+   survives in place of a corrupted one;
+5. **deduplication** — the latest version of each `ticket_id` wins, by
+   `export_date`, with re-ingestion of the same export broken by `_ingested_at`;
+6. **derivation** — the cycle and its partitions (honoring `cycle.anchor`),
+   hours from minutes, the two SLA targets from your policy, and the two
+   adherence flags. `within_sla` covers resolved tickets only;
+   `within_first_response_sla` covers tickets that *have* a first response —
+   including open ones, because first contact happens while the ticket is open.
+
+**7. The quality gate runs — before the write.** Key uniqueness, status and
+priority domains, lifecycle coherence, satisfaction range.
+
+> ⛔ **Stops here** if a `fail`-severity check fails, and this is the one that
+> matters most ([ADR 0001](docs/adr/0001-gate-de-qualidade-que-para.md)):
+> **nothing is published, and the previous silver stays intact.** The pipeline
+> refuses to replace a correct report with a wrong one. Severities are
+> configurable, except the structural invariants — a report built on duplicated
+> keys is not a degraded report, it is a wrong one.
+
+**8. Silver is written**, partitioned by cycle, overwriting the previous state.
+It is derived data: the history lives in bronze.
+
+**9. `quality` step** re-reads the *persisted* silver and runs the checks again.
+The gate that protects the pipeline is the one in step 7; this step exists to
+audit the published table, or to run the checks on their own.
+
+### Gold — the report
+
+**10. `gold` step.** Silver is read and the models are built in order:
+
+1. **`fact_tickets`** — one row per ticket. `reference_date` is set to the
+   latest `export_date` present in the data, and **every backlog measure is
+   taken against it**, not against the clock of whoever runs the pipeline. Rerun
+   the pipeline on the same data and you get the same numbers.
+2. **the core marts**, each registered as a queryable view;
+3. **your extra marts** from `marts.extra`, in declared order, each also
+   registered — so a later one can build on an earlier one.
+
+> ⛔ **Stops here** if the SQL of one of *your* marts fails, with a message that
+> starts with the name of your mart and lists what is queryable — not a Spark
+> stack trace you have to trace back yourself.
+
+Each model is written to gold, overwriting.
+
+**11. `postgres` step** creates the schema if needed and loads the served
+tables. Skipped entirely when `serving.postgres.enabled` is false, or with
+`--no-postgres`.
+
+**12. The dashboard** reads from Postgres and falls back to reading the gold
+files directly if the database is unavailable — so it comes up either way.
+
+### The other path: rebuilding a past edition
+
+`--rebuild-cycle 2026-01` runs instead of all of the above:
+
+**1.** The adapter's capability is checked **before bronze is even read**.
+
+> ⛔ **Stops here** if the source is `incremental`, explaining why: over a source
+> that delivers only what changed, the absence of a ticket in a batch does not
+> mean it did not exist. The cut would produce a plausible, wrong edition that
+> nobody would notice.
+
+**2.** Bronze is read and **cut** at the export of the target cycle: everything
+with `export_date` later than it is discarded.
+
+**3.** The same `clean()` and the same gate and the same `build_gold()` run over
+the cut — no business rule is duplicated. Deduplication now picks the latest
+version *within that universe*, and `reference_date` naturally lands on that
+cycle's export, so backlog is measured against the clock of the time.
+
+**4.** The result is written to gold under names suffixed by the cycle
+(`fact_tickets_2026-01`). The current view and Postgres are not touched.
+
+---
+
 ## What you get
 
 A gold layer organized **by cycle** (the month a ticket is attributed to):
@@ -282,27 +411,15 @@ Parquet** (development and CI, no cloud dependency), **local Delta + Postgres**
 via Docker, and **AWS S3 + Databricks** in production — see
 [`notebooks/databricks_job.py`](notebooks/databricks_job.py).
 
-### The quality gate stops the pipeline
+The two properties worth restating, both walked through in
+[What happens when you run it](#what-happens-when-you-run-it):
 
-It runs before the silver layer is persisted and, on failure, **publishes
-nothing** ([ADR 0001](docs/adr/0001-gate-de-qualidade-que-para.md)). Key
-uniqueness, status and priority domains, lifecycle coherence, satisfaction
-range. Each check's severity is configurable — except the structural invariants,
-which cannot be downgraded, because a report built on duplicated keys is not a
-degraded report, it is a wrong one.
-
-### Rebuilding a past edition
-
-Because bronze preserves every export, the report for a past cycle can be
-rebuilt **as it was published then** — backlog measured against that month's
-reference date, not today's:
-
-```bash
-python -m servicedesk_pipeline.run_pipeline --rebuild-cycle 2026-01
-```
-
-It writes to gold under names suffixed by the cycle, leaving the current view
-untouched. It requires a `full_export` source, and says why when it refuses.
+- **The quality gate stops the pipeline** instead of quarantining bad rows
+  ([ADR 0001](docs/adr/0001-gate-de-qualidade-que-para.md)). It runs before the
+  silver write, so a failure leaves the previous report intact.
+- **A past cycle's edition can be rebuilt as it was published then**, because
+  bronze preserves every export — backlog measured against that month's
+  reference date, not today's.
 
 ### Decisions and vocabulary
 
@@ -354,7 +471,7 @@ src/servicedesk_pipeline/
 └── run_pipeline.py      # orchestrator (CLI)
 dashboard/               # Streamlit example (see above)
 sql/gold_models.sql      # documented analytical SQL, mirrors transform_gold
-tests/                   # 255 tests (pytest)
+tests/                   # 257 tests (pytest)
 docs/contracts/          # ⭐ the fact_tickets public contract — read before SQL
 docs/adr/                # architecture decision records
 GLOSSARY.md              # canonical domain vocabulary

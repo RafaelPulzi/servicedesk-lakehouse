@@ -299,3 +299,31 @@ def test_a_versao_do_pacote_e_2_0_0():
         encoding="utf-8"
     )
     assert 'version = "2.0.0"' in pyproject
+
+
+def test_o_readme_tem_o_passo_a_passo_de_execucao():
+    """O README precisa dizer o que acontece quando se roda, e sobretudo ONDE
+    PARA — saber onde o pipeline se recusa a continuar é mais útil que saber
+    onde ele tem sucesso."""
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    assert "## What happens when you run it" in readme
+
+    from servicedesk_pipeline.run_pipeline import ALL_STEPS
+
+    faltando = [e for e in ALL_STEPS if f"`{e}` step" not in readme]
+    assert not faltando, f"Etapas do pipeline ausentes do passo a passo: {faltando}."
+
+    # os pontos de parada são o conteúdo, não enfeite
+    assert readme.count("**Stops here**") >= 5
+
+
+def test_o_passo_a_passo_nomeia_as_colunas_de_proveniencia_reais():
+    """Se `to_bronze` mudar o que acrescenta, o passo a passo mente."""
+    import inspect
+
+    from servicedesk_pipeline import ingest_bronze
+
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    fonte = inspect.getsource(ingest_bronze.to_bronze)
+    for col in ("_ingested_at", "_source", "_source_file"):
+        assert col in fonte and col in readme, col
