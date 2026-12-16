@@ -163,6 +163,33 @@ def _import_adapter(path: str) -> type[SourceAdapter]:
     return cls
 
 
+def require_capability(settings, capability: str, feature: str, reason: str) -> SourceAdapter:  # noqa: ANN001
+    """Garante que a origem configurada entrega o que `feature` precisa.
+
+    Este é o padrão de "funcionalidade exige capacidade", e a mensagem é o
+    produto dele: nomeia a capacidade **exigida**, a **declarada**, o adaptador
+    que a declara e a **razão** — porque um erro genérico de validação deixaria
+    o adotante achando que configurou errado, quando o que ele tem é uma origem
+    que não suporta a funcionalidade.
+
+    A verificação é barata (resolver o adaptador é importar e instanciar) e por
+    isso pode vir antes de qualquer IO.
+    """
+    adapter = resolve_adapter(settings)
+    if adapter.capability != capability:
+        raise AdapterCapabilityError(
+            f"{feature} exige origem de capacidade {capability!r}, e o adaptador "
+            f"configurado ({type(adapter).__name__}) declara "
+            f"{adapter.capability!r}.\n"
+            f"  Por quê: {reason}\n"
+            "  A capacidade é declarada pelo adaptador porque é propriedade da "
+            "origem, não preferência de configuração (ADR 0004) — para usar esta "
+            "funcionalidade é preciso uma origem que entregue "
+            f"{capability!r}, não uma mudança de configuração."
+        )
+    return adapter
+
+
 def resolve_adapter(settings) -> SourceAdapter:  # noqa: ANN001
     """Instancia o adaptador declarado na configuração.
 

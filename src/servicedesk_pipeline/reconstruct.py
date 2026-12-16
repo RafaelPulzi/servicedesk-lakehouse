@@ -27,6 +27,7 @@ from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
 from . import cycles, quality_checks
+from .adapters import CAPABILITY_FULL_EXPORT, require_capability
 from .config import Settings
 from .io_utils import read_table, write_table
 from .transform_gold import build_gold
@@ -35,6 +36,19 @@ from .transform_silver import clean
 
 class CicloSemExportError(ValueError):
     """O ciclo pedido não tem export correspondente na bronze."""
+
+
+# A razão pela qual esta funcionalidade exige entrega completa. Fica como
+# constante porque é ela que a mensagem de erro precisa dizer ao adotante.
+_RAZAO_FULL_EXPORT = (
+    "o corte por data de referência só reproduz o universo de chamados da época "
+    "se cada entrega da origem for completa. Numa origem incremental, a ausência "
+    "de um chamado num lote não significa que ele não existia — pode ser apenas "
+    "que não mudou. O corte produziria uma edição plausível e errada, e ninguém "
+    "notaria. Uma reconstrução silenciosamente incorreta é pior que uma "
+    "funcionalidade indisponível"
+)
+_FUNCIONALIDADE = "A reconstrução de edição"
 
 
 class Edicao(NamedTuple):
@@ -46,7 +60,16 @@ class Edicao(NamedTuple):
 
 
 def reconstruct_edition(bronze: DataFrame, ciclo: str, settings: Settings) -> Edicao:
-    """Reconstrói a edição do `ciclo` a partir da bronze. Função pura (sem IO)."""
+    """Reconstrói a edição do `ciclo` a partir da bronze. Função pura (sem IO).
+
+    Recusa origem que não entregue exports completos **antes** de olhar a
+    bronze: a verificação é a primeira coisa que acontece aqui, e não depois de
+    um `collect` (ver ADR 0004).
+    """
+    require_capability(
+        settings, CAPABILITY_FULL_EXPORT, _FUNCIONALIDADE, _RAZAO_FULL_EXPORT
+    )
+
     exports = (
         bronze.select(F.to_timestamp("export_date").alias("export_date"))
         .where(F.col("export_date").isNotNull())
@@ -82,6 +105,13 @@ def run(spark: SparkSession, settings: Settings, ciclo: str) -> Edicao:
     ciclo (ex.: ``fact_tickets_2026-01``) — re-executável: overwrite da
     própria edição. A visão atual da gold e o Postgres não são tocados.
     """
+    # Antes de LER a bronze, e não só antes de escrever: ler uma tabela grande
+    # para então recusar a operação é desperdício com cara de trabalho.
+    # `reconstruct_edition` verifica de novo, porque precisa ser segura sozinha.
+    require_capability(
+        settings, CAPABILITY_FULL_EXPORT, _FUNCIONALIDADE, _RAZAO_FULL_EXPORT
+    )
+
     bronze = read_table(spark, settings.table_path("bronze", "tickets"), settings)
     edicao = reconstruct_edition(bronze, ciclo, settings)
 
