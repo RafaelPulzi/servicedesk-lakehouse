@@ -4,13 +4,13 @@ Uso:
     python -m servicedesk_pipeline.run_pipeline                 # fluxo completo
     python -m servicedesk_pipeline.run_pipeline --steps bronze silver gold
     python -m servicedesk_pipeline.run_pipeline --no-postgres   # sem camada de consumo
-    python -m servicedesk_pipeline.run_pipeline --reconstruir-ciclo 2026-01
+    python -m servicedesk_pipeline.run_pipeline --rebuild-cycle 2026-01
 
 Etapas: source -> bronze -> silver -> quality -> gold -> postgres.
 A etapa 'source' pede ao adaptador de origem que materialize a carga dele —
 no adaptador de referência, simular os chamados e gravar os arquivos raw.
 Um adaptador de API não tem o que materializar e a etapa não faz nada.
-Com --reconstruir-ciclo executa SOMENTE a reconstrução "como publicado" da
+Com --rebuild-cycle executa SOMENTE a reconstrução "como publicado" da
 edição do ciclo (bronze -> gate de qualidade -> gold sufixada pelo ciclo),
 sem tocar a visão atual nem o Postgres.
 Em produção este mesmo módulo é chamado como um Databricks Job (ver
@@ -32,27 +32,45 @@ from .spark_session import build_spark
 ALL_STEPS = ["source", "bronze", "silver", "quality", "gold", "postgres"]
 
 
-def main(argv: list[str] | None = None) -> None:
+def build_parser() -> argparse.ArgumentParser:
+    """O parser da CLI, separado para poder ser testado sem rodar o pipeline."""
     parser = argparse.ArgumentParser(description="Pipeline lakehouse de chamados de Service Desk")
     parser.add_argument("--steps", nargs="+", choices=ALL_STEPS, default=ALL_STEPS)
     parser.add_argument("--no-postgres", action="store_true", help="pula a carga no Postgres")
     parser.add_argument("--config", default=None, help="caminho alternativo de settings.yaml")
     parser.add_argument(
+        # `--reconstruir-ciclo` era o nome original e segue funcionando: havia
+        # quem já tivesse automatizado o comando. A 2.0.0 passa a superfície
+        # pública para inglês, e esta era a última flag em pt-BR.
+        "--rebuild-cycle",
         "--reconstruir-ciclo",
+        dest="rebuild_cycle",
         metavar="YYYY-MM",
         default=None,
         help="reconstrói a edição 'como publicado' do ciclo e grava na gold "
         "sufixada pelo ciclo; executa somente a reconstrução",
     )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = build_parser()
     args = parser.parse_args(argv)
+
+    if argv is not None and "--reconstruir-ciclo" in argv:
+        print(
+            "[aviso] --reconstruir-ciclo foi renomeada para --rebuild-cycle na "
+            "2.0.0, junto do resto da superfície pública. O nome antigo ainda "
+            "funciona e será removido numa versão maior futura."
+        )
 
     settings = load_settings(args.config)
     # Configuração errada falha AQUI: antes do adaptador, antes do Spark, antes
     # de qualquer escrita. A mensagem aponta a chave e o valor aceito (issue #10).
     validate_settings(settings)
 
-    if args.reconstruir_ciclo:
-        ciclo = args.reconstruir_ciclo
+    if args.rebuild_cycle:
+        ciclo = args.rebuild_cycle
         print(f"== reconstrução da edição {ciclo} | backend={settings.backend} "
               f"formato={settings.table_format} ==")
         t0 = time.time()

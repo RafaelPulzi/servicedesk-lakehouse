@@ -251,9 +251,51 @@ def test_o_painel_se_declara_exemplo_na_propria_tela():
 def test_o_readme_declara_o_dashboard_como_exemplo():
     """Critério do ticket. Procura a declaração, não uma posição no arquivo."""
     readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
-    assert "O dashboard é um exemplo, não um produto" in readme, (
+    assert "The dashboard is an example, not a product" in readme, (
         "O README não rotula o dashboard como exemplo."
     )
-    assert "promessa\n> de estabilidade" in readme or "promessa de estabilidade" in readme, (
+    assert "no stability promise over it" in readme, (
         "O README não diz que não há promessa de estabilidade sobre o dashboard."
     )
+
+
+# --------------------------------------------------------------------------
+# Template repo (issue #27)
+# --------------------------------------------------------------------------
+
+def test_o_readme_avisa_cedo_sobre_horas_corridas():
+    """Critério do ticket: a limitação mais surpreendente do projeto não pode
+    estar em nota de rodapé. Escondê-la é desonestidade por omissão."""
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    posicao = readme.lower().index("calendar hours")
+    assert posicao / len(readme) < 0.2, (
+        "O aviso de horas corridas aparece tarde demais no README."
+    )
+    assert "will not match" in readme  # diz a consequência prática
+
+
+def test_o_readme_explica_a_incompatibilidade_1x_para_2x():
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    assert "does not read artifacts written by 1.x" in readme
+    assert "supported path is to recreate" in readme
+    # e como isso convive com a bronze append-only
+    assert "0002" in readme
+    assert "within a major version" in readme
+
+
+def test_o_readme_aponta_as_tres_portas_de_entrada():
+    """Adaptador de referência, kit de contrato e contrato público."""
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    for caminho in (
+        "adapters/reference.py",
+        "adapters/contract_kit.py",
+        "docs/contracts/fact-tickets.md",
+    ):
+        assert caminho in readme, caminho
+
+
+def test_a_versao_do_pacote_e_2_0_0():
+    pyproject = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(
+        encoding="utf-8"
+    )
+    assert 'version = "2.0.0"' in pyproject
