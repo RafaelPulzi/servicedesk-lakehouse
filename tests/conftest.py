@@ -96,3 +96,46 @@ def _build_silver(spark, settings):
 @pytest.fixture(scope="session")
 def silver_sample(spark, settings):
     return _build_silver(spark, settings)
+
+
+# ---------------------------------------------------------------------------
+# Bronze de amostra: dois exports COMPLETOS (full_export), em memória.
+#
+# Em memória de propósito: a bronze escrita em disco precisa de `winutils.exe` e
+# não roda no Windows, onde o projeto é desenvolvido. Testes que são sobre a
+# LÓGICA da reconstrução não deveriam depender do caminho de escrita.
+#
+# O export de fevereiro traz CH1 já resolvido e acrescenta CH2 — é o que permite
+# verificar que a edição de janeiro não enxerga o que só apareceu depois.
+# ---------------------------------------------------------------------------
+def _bronze_row(ticket_id: str, export_date: str, **over) -> dict:
+    base = {
+        "ticket_id": ticket_id, "opened_at": "2026-01-05T09:00:00",
+        "closed_at": "2026-01-05T13:00:00", "status": "Resolvido",
+        "priority": "Alta", "category": "Rede", "channel": "Portal", "site": "SP",
+        "technician_id": "T100", "technician_name": "Ana", "requester_id": "U1",
+        "first_response_minutes": 15, "resolution_minutes": 240,
+        "satisfaction_score": 5, "reopened": False, "export_date": export_date,
+        "_ingested_at": "2026-03-01T00:00:00", "_source": "teste",
+        "_source_file": "memoria://teste",
+    }
+    base.update(over)
+    return base
+
+
+@pytest.fixture(scope="session")
+def bronze_sample(spark):
+    jan, fev = "2026-01-31T23:59:59", "2026-02-28T23:59:59"
+    rows = [
+        # export de janeiro: a base inteira naquela data
+        _bronze_row("CH1", jan, status="Aberto", closed_at=None,
+                    resolution_minutes=None, satisfaction_score=None),
+        _bronze_row("CH0", jan),
+        # export de fevereiro: a base inteira de novo — CH1 agora resolvido,
+        # e CH2 apareceu
+        _bronze_row("CH1", fev),
+        _bronze_row("CH0", fev),
+        _bronze_row("CH2", fev, opened_at="2026-02-10T09:00:00",
+                    closed_at="2026-02-10T12:00:00"),
+    ]
+    return spark.createDataFrame(rows)

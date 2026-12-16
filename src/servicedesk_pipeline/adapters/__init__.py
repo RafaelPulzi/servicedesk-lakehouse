@@ -9,6 +9,7 @@ from .base import (
     Export,
     SourceAdapter,
     UnknownAdapterError,
+    require_capability,
     resolve_adapter,
 )
 
@@ -22,5 +23,6 @@ __all__ = [
     "Export",
     "SourceAdapter",
     "UnknownAdapterError",
+    "require_capability",
     "resolve_adapter",
 ]
