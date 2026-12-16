@@ -122,3 +122,19 @@ def test_deriva_resolution_hours(spark, settings):
     df = clean(spark.createDataFrame(_rows()), settings)
     ch3 = df.filter(df.ticket_id == "CH3").collect()[0]
     assert ch3["resolution_hours"] == 2.0
+
+
+def test_tipa_reopened_vindo_como_texto(spark, settings):
+    """O contrato de entrada permite entregar tudo como texto (adapters/base.py).
+    Enquanto a única origem era JSON isto passou despercebido, e `reopened`
+    chegava à gold como string — onde a taxa de reabertura estourava."""
+    rows = [
+        {**_row(ticket_id="CH1"), "reopened": "true"},
+        {**_row(ticket_id="CH2"), "reopened": "false"},
+    ]
+    silver = clean(spark.createDataFrame(rows), settings)
+    tipos = {f.name: f.dataType.simpleString() for f in silver.schema.fields}
+    assert tipos["reopened"] == "boolean"
+    por_id = {r["ticket_id"]: r for r in silver.collect()}
+    assert por_id["CH1"]["reopened"] is True
+    assert por_id["CH2"]["reopened"] is False
