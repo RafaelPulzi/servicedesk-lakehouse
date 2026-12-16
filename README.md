@@ -134,7 +134,7 @@ dashboard/app.py         # ⚠️ EXEMPLO, não produto: painel Streamlit que co
                          #    só o contrato público. Sem promessa de estabilidade —
                          #    troque-o pelo seu. Texto todo em locale_pt_br.py
 sql/gold_models.sql      # SQL analítico documentado (espelha o transform_gold)
-tests/                   # 213 testes (pytest)
+tests/                   # 214 testes (pytest)
 notebooks/databricks_job.py   # entry-point do Job no Databricks (S3/Delta)
 .github/workflows/ci.yml # CI: testes + smoke do pipeline
 docs/contracts/          # ⭐ contrato público de fact_tickets (leia antes de escrever SQL)
