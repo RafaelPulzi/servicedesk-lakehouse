@@ -100,6 +100,34 @@ streamlit run dashboard/app.py          # abre o painel em http://localhost:8501
 > sua operação. Troque-o pelo seu. Todo o texto de interface está em
 > `dashboard/locale_pt_br.py`, então adotar em outro idioma é trocar um arquivo.
 
+### Integrando a sua origem
+
+Você escreve **um adaptador** e **uma configuração**, e não altera o núcleo
+([ADR 0004](docs/adr/0004-capacidade-do-adaptador-de-origem.md)). Leia
+`adapters/reference.py` como exemplo, ou `adapters/csv_files.py` se a sua origem
+for arquivo.
+
+Para validar o seu adaptador no seu próprio CI, herde a suíte de contrato — ela
+vem no pacote instalado:
+
+```python
+from servicedesk_pipeline.adapters.contract_kit import SourceAdapterContract
+
+class TestMeuAdaptador(SourceAdapterContract):
+    @pytest.fixture
+    def adapter(self):
+        return MeuAdaptador()
+
+    @pytest.fixture
+    def adapter_settings(self, meu_settings):
+        return meu_settings
+```
+
+Ela verifica os campos obrigatórios, se os valores são conversíveis, se a data de
+referência é coerente, se a **capacidade declarada bate com o comportamento
+observado** e se ler duas vezes dá o mesmo resultado — com mensagens que dizem o
+que o contrato exige, não só que uma asserção falhou.
+
 > O primeiro run com `TABLE_FORMAT=delta` baixa os JARs do Delta Lake via Maven (precisa de internet).
 
 ### Opção C — produção: AWS S3 + Databricks
@@ -119,7 +147,8 @@ src/servicedesk_pipeline/
 ├── adapters/            # ⭐ a fronteira de origem — é aqui que você entra
 │   ├── base.py          #    contrato, capacidade e resolução por configuração
 │   ├── reference.py     #    adaptador de referência (leia este para escrever o seu)
-│   └── csv_files.py     #    CSV de disco — o segundo adaptador, que prova a fronteira
+│   ├── csv_files.py     #    CSV de disco — o segundo adaptador, que prova a fronteira
+│   └── contract_kit.py  #    ⭐ suíte pytest que o SEU adaptador herda para se validar
 ├── generate_data.py     # motor do adaptador de referência: simula o ciclo de vida
 ├── ingest_bronze.py     # exports do adaptador -> bronze (append-only, export a export)
 ├── transform_silver.py  # bronze -> silver (limpeza, última versão, SLA) + gate pré-write
@@ -134,7 +163,7 @@ dashboard/app.py         # ⚠️ EXEMPLO, não produto: painel Streamlit que co
                          #    só o contrato público. Sem promessa de estabilidade —
                          #    troque-o pelo seu. Texto todo em locale_pt_br.py
 sql/gold_models.sql      # SQL analítico documentado (espelha o transform_gold)
-tests/                   # 222 testes (pytest)
+tests/                   # 246 testes (pytest)
 notebooks/databricks_job.py   # entry-point do Job no Databricks (S3/Delta)
 .github/workflows/ci.yml # CI: testes + smoke do pipeline
 docs/contracts/          # ⭐ contrato público de fact_tickets (leia antes de escrever SQL)

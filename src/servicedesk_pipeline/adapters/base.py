@@ -67,6 +67,34 @@ REQUIRED_FIELDS: dict[str, str] = {
 }
 
 
+# Os mesmos campos, em forma legível por máquina: é o que o kit de teste de
+# contrato (`contract_kit.py`) usa para verificar que os valores entregues são
+# conversíveis. Fica junto de REQUIRED_FIELDS de propósito — um teste garante
+# que os dois cobrem exatamente os mesmos campos.
+FIELD_TYPES: dict[str, str] = {
+    "ticket_id": "string",
+    "opened_at": "timestamp",
+    "closed_at": "timestamp",
+    "status": "string",
+    "priority": "string",
+    "category": "string",
+    "channel": "string",
+    "site": "string",
+    "technician_id": "string",
+    "technician_name": "string",
+    "requester_id": "string",
+    "first_response_minutes": "int",
+    "resolution_minutes": "int",
+    "satisfaction_score": "int",
+    "reopened": "boolean",
+    "export_date": "timestamp",
+}
+
+# Campos que não podem ser nulos em entrega nenhuma. Os demais podem: um chamado
+# aberto não tem encerramento, e nem toda origem registra primeira resposta.
+NEVER_NULL_FIELDS: tuple[str, ...] = ("ticket_id", "opened_at", "export_date")
+
+
 class Export(NamedTuple):
     """Uma entrega da origem, pronta para a bronze."""
 
