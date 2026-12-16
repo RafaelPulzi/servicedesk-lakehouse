@@ -124,6 +124,16 @@ class Settings:
             "SOURCE_ADAPTER", (self.raw.get("source") or {}).get("adapter", "reference")
         )
 
+    @property
+    def source_options(self) -> dict:
+        """Opções do adaptador de origem — o adaptador é quem as valida.
+
+        O núcleo não conhece opção de adaptador nenhuma: ele só repassa o mapa.
+        Quem sabe o que `directory` ou `delimiter` significam é o adaptador que
+        as lê, e é ele que recusa opção desconhecida (ADR 0004).
+        """
+        return dict((self.raw.get("source") or {}).get("options") or {})
+
     # --- marts adicionais do adotante --------------------------------------
     @property
     def extra_marts(self) -> tuple[ExtraMart, ...]:

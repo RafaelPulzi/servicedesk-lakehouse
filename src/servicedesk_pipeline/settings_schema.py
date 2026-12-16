@@ -92,6 +92,8 @@ class _SourceSchema(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     adapter: str = Field(min_length=1)
+    # Repassadas ao adaptador sem interpretação: só se exige que sejam um mapa.
+    options: dict[str, Any] = {}
 
 
 class _PipelineSchema(BaseModel):
@@ -151,7 +153,10 @@ def _effective(settings) -> dict[str, Any]:  # noqa: ANN001
                 lambda: settings.cycles, lambda: settings.raw["ingestion"]["cycles"]
             ),
         },
-        "source": {"adapter": settings.source_adapter},
+        "source": {
+            "adapter": settings.source_adapter,
+            "options": settings.source_options,
+        },
         "postgres": {
             "enabled": settings.pg_enabled,
             "host": pg["host"],
@@ -171,7 +176,9 @@ KNOWN_KEYS: dict[str, set[str]] = {
     "storage": {"backend", "table_format", "local_root", "s3"},
     "spark": {"app_name", "master", "shuffle_partitions"},
     "ingestion": {"raw_format", "tickets_per_run", "cycles"},
-    "source": {"adapter"},
+    # `options` é conhecida, mas o conteúdo NÃO é validado aqui: cada
+    # adaptador é dono das opções dele e recusa as que não entende.
+    "source": {"adapter", "options"},
     "cycle": {"anchor"},
     "quality": {"severity", "satisfaction"},
     "sla_policy": {"key", "resolution", "first_response"},

@@ -40,6 +40,12 @@ def clean(df: DataFrame, settings: Settings) -> DataFrame:
         .withColumn("resolution_minutes", F.col("resolution_minutes").cast("int"))
         .withColumn("first_response_minutes", F.col("first_response_minutes").cast("int"))
         .withColumn("satisfaction_score", F.col("satisfaction_score").cast("int"))
+        # O contrato de entrada permite que o adaptador entregue TUDO como texto
+        # (ver REQUIRED_FIELDS em adapters/base.py) — um CSV entrega. Sem este
+        # cast, `reopened` chegava à gold como string e a taxa de reabertura
+        # estourava com erro de tipo. Ficou invisível enquanto a única origem era
+        # JSON, onde o booleano já vem tipado.
+        .withColumn("reopened", F.col("reopened").cast("boolean"))
         # padroniza texto
         .withColumn("category", F.initcap(F.trim(F.col("category"))))
         .withColumn("priority", F.trim(F.col("priority")))

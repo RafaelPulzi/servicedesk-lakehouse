@@ -37,6 +37,7 @@ ingestion:
 # a sua, escreva um adaptador e aponte-o aqui:
 #
 #   adapter: reference                      -> o adaptador de referência (simulado)
+#   adapter: csv_files                      -> um diretório de CSVs exportados na mão
 #   adapter: minha_empresa.jira:JiraAdapter -> a sua classe, pelo caminho pontilhado
 #
 # O adaptador DECLARA a capacidade dele no código (`full_export` ou
@@ -45,6 +46,14 @@ ingestion:
 # edição exige `full_export`.
 source:
   adapter: reference
+  # Opções DO ADAPTADOR. O núcleo não as interpreta: repassa o mapa, e o
+  # adaptador recusa o que não entende. Cada adaptador documenta as suas.
+  #
+  #   adapter: csv_files
+  #   options:
+  #     directory: ./data/exports   # um CSV por export, nomeado em ordem
+  #     delimiter: ";"
+  options: {}
 
 # Marts ADICIONAIS do adotante (ADR 0006).
 #

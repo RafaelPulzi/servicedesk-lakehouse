@@ -118,7 +118,8 @@ src/servicedesk_pipeline/
 ├── io_utils.py          # leitura/escrita agnóstica de formato (delta|parquet)
 ├── adapters/            # ⭐ a fronteira de origem — é aqui que você entra
 │   ├── base.py          #    contrato, capacidade e resolução por configuração
-│   └── reference.py     #    adaptador de referência (leia este para escrever o seu)
+│   ├── reference.py     #    adaptador de referência (leia este para escrever o seu)
+│   └── csv_files.py     #    CSV de disco — o segundo adaptador, que prova a fronteira
 ├── generate_data.py     # motor do adaptador de referência: simula o ciclo de vida
 ├── ingest_bronze.py     # exports do adaptador -> bronze (append-only, export a export)
 ├── transform_silver.py  # bronze -> silver (limpeza, última versão, SLA) + gate pré-write
@@ -133,7 +134,7 @@ dashboard/app.py         # ⚠️ EXEMPLO, não produto: painel Streamlit que co
                          #    só o contrato público. Sem promessa de estabilidade —
                          #    troque-o pelo seu. Texto todo em locale_pt_br.py
 sql/gold_models.sql      # SQL analítico documentado (espelha o transform_gold)
-tests/                   # 200 testes (pytest)
+tests/                   # 214 testes (pytest)
 notebooks/databricks_job.py   # entry-point do Job no Databricks (S3/Delta)
 .github/workflows/ci.yml # CI: testes + smoke do pipeline
 docs/contracts/          # ⭐ contrato público de fact_tickets (leia antes de escrever SQL)
