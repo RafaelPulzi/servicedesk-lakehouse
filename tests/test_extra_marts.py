@@ -220,7 +220,7 @@ def test_edicao_reconstruida_traz_as_marts_do_adotante(spark, tmp_path):
     s.raw["storage"]["local_root"] = str(tmp_path)
 
     exports = generate_exports(40, cycles=2, seed=7, start=datetime(2026, 1, 1, 8))
-    write_raw(exports, s.raw_path(), s.raw_format)
+    write_raw(exports, s.raw_path(), "json")
     bronze = to_bronze(spark.read.json(f"{s.raw_path()}/*.jsonl"), "teste")
 
     edicao = reconstruct_edition(bronze, "2026-01", s)

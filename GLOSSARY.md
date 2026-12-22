@@ -22,6 +22,10 @@ _Avoid_: enum, label, status interno
 O componente que normaliza uma origem concreta (CSV, Jira, ServiceNow, GLPI) para o contrato de entrada do pipeline. É a única fronteira de integração: quem adota o projeto escreve um adaptador e uma configuração, e não altera o núcleo.
 _Avoid_: conector, extrator, ingestor
 
+**Opção de adaptador** (`adapter option`):
+Um parâmetro que um adaptador de origem precisa receber para funcionar — o diretório dos CSVs, o separador, o tamanho da página da API. Vive em `source.options`, e só ali: o núcleo repassa o mapa sem interpretar, e quem valida é o adaptador que a lê. Não se confunde com configuração do núcleo (política de SLA, âncora de competência, severidades do gate), que o núcleo conhece e valida.
+_Avoid_: parâmetro de ingestão, setting do conector
+
 **Capacidade do adaptador** (`adapter capability`):
 A garantia que um adaptador declara sobre o que entrega — `full_export` (toda a base a cada entrega) ou `incremental` (apenas o que mudou). Funcionalidades exigem capacidades: a reconstrução de edição só é possível sobre `full_export`.
 _Avoid_: modo, tipo de carga

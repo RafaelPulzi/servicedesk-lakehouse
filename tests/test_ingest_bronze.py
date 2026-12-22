@@ -23,7 +23,7 @@ def tmp_settings(tmp_path):
 
 def _write_exports(settings, cycles=2, n=60):
     exports = generate_exports(n, cycles=cycles, seed=9, start=datetime(2026, 1, 1, 8))
-    return write_raw(exports, settings.raw_path(), settings.raw_format)
+    return write_raw(exports, settings.raw_path(), "json")
 
 
 def test_adaptador_entrega_um_export_por_ciclo_em_ordem_cronologica(spark, tmp_settings):

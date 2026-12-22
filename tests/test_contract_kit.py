@@ -66,8 +66,8 @@ def reference_settings(tmp_path_factory):
     raw = copy.deepcopy(load_settings().raw)
     raw["storage"]["local_root"] = str(tmp_path_factory.mktemp("ref"))
     raw["storage"]["table_format"] = "parquet"
-    raw["ingestion"]["cycles"] = 3
-    raw["ingestion"]["tickets_per_run"] = 40
+    raw["source"]["options"]["cycles"] = 3
+    raw["source"]["options"]["tickets_per_run"] = 40
     s = Settings(raw=raw)
     ReferenceAdapter().prepare(s)  # materializa os arquivos raw
     return s

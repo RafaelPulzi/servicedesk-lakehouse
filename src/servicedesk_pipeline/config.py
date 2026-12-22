@@ -11,12 +11,15 @@ Variáveis de ambiente reconhecidas:
     S3_BUCKET           -> storage.s3.bucket
     S3_PREFIX           -> storage.s3.prefix
     AWS_REGION          -> storage.s3.region
-    TICKETS_PER_RUN     -> ingestion.tickets_per_run
-    CYCLES              -> ingestion.cycles
     CYCLE_ANCHOR        -> cycle.anchor                (opened | closed)
     SOURCE_ADAPTER      -> source.adapter
     PG_ENABLED          -> serving.postgres.enabled  (true | false)
     PG_HOST/PG_PORT/PG_DATABASE/PG_USER/PG_PASSWORD/PG_SCHEMA
+
+Opção de ADAPTADOR não aparece nesta lista nem nesta classe: ela vive em
+``source.options`` e quem a lê, valida e sobrescreve é o adaptador (ADR 0004).
+Os overrides ``TICKETS_PER_RUN`` e ``CYCLES`` seguem existindo, documentados em
+``adapters/reference.py``, que é de quem eles são.
 """
 from __future__ import annotations
 
@@ -76,26 +79,6 @@ class Settings:
     @property
     def s3_region(self) -> str:
         return os.getenv("AWS_REGION", self.raw["storage"]["s3"]["region"])
-
-    # --- ingestion -----------------------------------------------------
-    @property
-    def raw_format(self) -> str:
-        """Formato dos arquivos raw — opção do ADAPTADOR DE REFERÊNCIA.
-
-        Fica aqui por ora, junto das demais opções de `ingestion`, mas é
-        configuração de um adaptador e não do núcleo: nenhum módulo do núcleo
-        a lê. O aninhamento por adaptador é escopo da issue #10.
-        """
-        return self.raw["ingestion"]["raw_format"]
-
-    @property
-    def tickets_per_run(self) -> int:
-        return int(os.getenv("TICKETS_PER_RUN", self.raw["ingestion"]["tickets_per_run"]))
-
-    @property
-    def cycles(self) -> int:
-        """Quantidade de ciclos (exports mensais) simulados pelo gerador."""
-        return int(os.getenv("CYCLES", self.raw["ingestion"].get("cycles", 6)))
 
     # --- spark ---------------------------------------------------------
     @property
@@ -163,8 +146,8 @@ class Settings:
 
         Lida a cada acesso de propósito: `Settings` é um objeto de leitura, e
         a política é barata de montar. Erro de configuração aparece aqui, não
-        dentro de um executor Spark — a validação completa e antecipada é o
-        escopo da issue #10.
+        dentro de um executor Spark — e antes mesmo disso, em
+        `settings_schema.validate_settings`.
         """
         return load_policy(self.raw.get("sla_policy"))
 

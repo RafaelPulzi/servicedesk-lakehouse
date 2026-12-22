@@ -26,12 +26,12 @@ os.environ["PG_ENABLED"] = "false"  # no Databricks o consumo normalmente é via
 # COMMAND ----------
 
 from servicedesk_pipeline import (
-    generate_data,
     ingest_bronze,
     quality_checks,
     transform_gold,
     transform_silver,
 )
+from servicedesk_pipeline.adapters.reference import ReferenceAdapter
 from servicedesk_pipeline.config import load_settings
 from servicedesk_pipeline.io_utils import read_table
 
@@ -41,8 +41,7 @@ settings = load_settings()
 
 # Em produção o 'generate' seria substituído pela entrega real dos exports
 # (SFTP, Auto Loader, etc.). Mantido aqui para o job rodar fim-a-fim em demo.
-exports = generate_data.generate_exports(settings.tickets_per_run, cycles=settings.cycles)
-generate_data.write_raw(exports, settings.raw_path(), settings.raw_format)
+ReferenceAdapter().prepare(settings)   # opções em source.options (ver o adaptador)
 
 # COMMAND ----------
 

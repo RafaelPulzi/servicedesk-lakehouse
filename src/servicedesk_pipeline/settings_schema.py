@@ -26,6 +26,12 @@ mensagens que ensinam por mensagens que só apontam.
 O que esta camada acrescenta de fato é a **coerência entre seções**, que não
 tinha dono nenhum: uma chave de política de SLA que referencia um atributo que
 o contrato de entrada não tem, ou um adaptador que não importa.
+
+O que ela deliberadamente **não** valida é o conteúdo de ``source.options``.
+Opção de adaptador é do adaptador (ADR 0004), e validá-la aqui obrigaria esta
+camada a conhecer todo adaptador que existe — inclusive os que ainda não foram
+escritos. Em vez disso ela chama ``validate_options`` do adaptador resolvido:
+a validação continua acontecendo antes do Spark, mas quem a faz é quem sabe.
 """
 from __future__ import annotations
 
@@ -66,16 +72,6 @@ class _SparkSchema(BaseModel):
     shuffle_partitions: int = Field(gt=0)
 
 
-class _IngestionSchema(BaseModel):
-    """Opções do adaptador de referência (ver `adapters/reference.py`)."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    raw_format: Literal["json", "csv"]
-    tickets_per_run: int = Field(gt=0)
-    cycles: int = Field(gt=0)
-
-
 class _PostgresSchema(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -93,6 +89,8 @@ class _SourceSchema(BaseModel):
 
     adapter: str = Field(min_length=1)
     # Repassadas ao adaptador sem interpretação: só se exige que sejam um mapa.
+    # O CONTEÚDO é conferido pelo próprio adaptador, em `validate_options` —
+    # ver `_check_cross_section`.
     options: dict[str, Any] = {}
 
 
@@ -103,7 +101,6 @@ class _PipelineSchema(BaseModel):
 
     storage: _StorageSchema
     spark: _SparkSchema
-    ingestion: _IngestionSchema
     source: _SourceSchema
     postgres: _PostgresSchema
 
@@ -143,19 +140,16 @@ def _effective(settings) -> dict[str, Any]:  # noqa: ANN001
                 lambda: settings.raw["spark"]["shuffle_partitions"],
             ),
         },
-        "ingestion": {
-            "raw_format": settings.raw_format,
-            "tickets_per_run": _raw_if_uncoercible(
-                lambda: settings.tickets_per_run,
-                lambda: settings.raw["ingestion"]["tickets_per_run"],
-            ),
-            "cycles": _raw_if_uncoercible(
-                lambda: settings.cycles, lambda: settings.raw["ingestion"]["cycles"]
-            ),
-        },
         "source": {
             "adapter": settings.source_adapter,
-            "options": settings.source_options,
+            # `source_options` constrói um dict, e `options: "texto"` no YAML
+            # faria isso levantar ValueError aqui — antes de o pydantic poder
+            # dizer QUAL chave está errada. Devolvendo o valor cru, quem reporta
+            # é quem sabe o nome dela.
+            "options": _raw_if_uncoercible(
+                lambda: settings.source_options,
+                lambda: (settings.raw.get("source") or {}).get("options"),
+            ),
         },
         "postgres": {
             "enabled": settings.pg_enabled,
@@ -175,7 +169,6 @@ def _effective(settings) -> dict[str, Any]:  # noqa: ANN001
 KNOWN_KEYS: dict[str, set[str]] = {
     "storage": {"backend", "table_format", "local_root", "s3"},
     "spark": {"app_name", "master", "shuffle_partitions"},
-    "ingestion": {"raw_format", "tickets_per_run", "cycles"},
     # `options` é conhecida, mas o conteúdo NÃO é validado aqui: cada
     # adaptador é dono das opções dele e recusa as que não entende.
     "source": {"adapter", "options"},
@@ -188,10 +181,39 @@ KNOWN_KEYS: dict[str, set[str]] = {
 KNOWN_SECTIONS = {*KNOWN_KEYS, "project", "status_map"}
 
 
+# Seções que existiram até a 1.x e saíram numa mudança de versão maior. Quem
+# atravessa uma delas merece saber para onde a configuração foi, e não um
+# "seção desconhecida" que o deixa procurando um erro de digitação que não
+# cometeu.
+REMOVED_SECTIONS: dict[str, str] = {
+    "ingestion": (
+        "ingestion: a seção saiu na 2.0.0. As três opções eram do ADAPTADOR DE "
+        "REFERÊNCIA, de mais nenhum, e passaram para `source.options`, onde as "
+        "de qualquer adaptador sempre estiveram (ADR 0004):\n"
+        "\n"
+        "      source:\n"
+        "        adapter: reference\n"
+        "        options:\n"
+        "          raw_format: json\n"
+        "          tickets_per_run: 20000\n"
+        "          cycles: 6\n"
+        "\n"
+        "    Os overrides TICKETS_PER_RUN e CYCLES seguem funcionando. Se o seu "
+        "`source.adapter` não é `reference`, pode apagar a seção: ela nunca teve "
+        "efeito sobre outro adaptador."
+    ),
+}
+
+
+def _check_removed_sections(raw: dict[str, Any]) -> list[str]:
+    """Seções de uma versão maior anterior, com o caminho de migração."""
+    return [msg for section, msg in REMOVED_SECTIONS.items() if section in raw]
+
+
 def _check_unknown_keys(raw: dict[str, Any]) -> list[str]:
     """Chaves que o pipeline não conhece — quase sempre erro de digitação."""
     problemas: list[str] = []
-    for section in set(raw) - KNOWN_SECTIONS:
+    for section in set(raw) - KNOWN_SECTIONS - set(REMOVED_SECTIONS):
         problemas.append(
             f"{section}: seção desconhecida. Seções: {', '.join(sorted(KNOWN_SECTIONS))}."
         )
@@ -239,9 +261,15 @@ def _check_cross_section(settings) -> list[str]:  # noqa: ANN001
         )
 
     # O adaptador precisa ser importável — erro de digitação aqui só apareceria
-    # na primeira execução.
+    # na primeira execução. E, importado, é ele quem conhece as próprias
+    # opções: o núcleo não lê `source.options`, pergunta ao dono (ADR 0004).
+    #
+    # Perguntar AQUI, e não em `prepare`, é o que mantém a promessa de falhar
+    # antes do Spark: `prepare` só roda se a etapa `source` estiver nas
+    # `--steps`, e `--steps bronze silver` com uma opção errada descobriria o
+    # problema depois da SparkSession.
     try:
-        resolve_adapter(settings)
+        resolve_adapter(settings).validate_options(settings)
     except AdapterError as exc:
         problemas.append(str(exc))
 
@@ -255,6 +283,15 @@ def validate_settings(settings) -> None:  # noqa: ANN001
     de domínio e de coerência numa mensagem só, em vez de obrigar a descobrir
     um por execução.
     """
+    # Primeiro o que tem explicação pronta: uma seção removida numa versão
+    # maior não é erro de digitação, e tratá-la como tal manda o adotante
+    # procurar o problema no lugar errado.
+    removidas = _check_removed_sections(settings.raw)
+    if removidas:
+        raise ConfigurationError(
+            "Configuração inválida:\n" + "\n".join(f"  - {p}" for p in removidas)
+        )
+
     desconhecidas = _check_unknown_keys(settings.raw)
     if desconhecidas:
         raise ConfigurationError(
