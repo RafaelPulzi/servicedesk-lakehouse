@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "servicedesk-lakehouse"
-version = "2.0.0"
+version = "2.1.0"
 # Em inglês, e igual à descrição do repositório: a superfície pública do
 # projeto passou para inglês na 2.0.0 (README, configuração, contrato), e
 # uma descrição em português aqui era o último lugar fora de passo. O corpo

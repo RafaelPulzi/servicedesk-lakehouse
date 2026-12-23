@@ -142,3 +142,18 @@ def test_opcao_desconhecida_e_recusada_pelo_adaptador_do_exemplo():
     with pytest.raises(GlpiAdapterError) as erro:
         GlpiCsvAdapter().validate_options(_SettingsDoExemplo(encoding="UTF-8"))
     assert "encoding" in str(erro.value)
+
+
+def test_o_exemplo_roda_na_ci():
+    """O README afirma que o exemplo roda a cada push. Se o passo sumir da CI,
+    a afirmação vira falsa em silêncio — e o exemplo volta a ser decoração."""
+    ci = (RAIZ / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "examples/glpi/settings.yaml" in ci
+
+
+def test_o_exemplo_declara_que_o_dado_e_hipotetico():
+    """A forma do export é fiel; o dado é gerado. Dizer isso é o mínimo —
+    um exemplo que parecesse dado de cliente seria outra coisa."""
+    leiame = (RAIZ / "examples" / "glpi" / "README.md").read_text(encoding="utf-8")
+    assert "hypothetical operation" in leiame
+    assert "no real company's data" in leiame
