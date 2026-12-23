@@ -327,3 +327,61 @@ def test_o_passo_a_passo_nomeia_as_colunas_de_proveniencia_reais():
     fonte = inspect.getsource(ingest_bronze.to_bronze)
     for col in ("_ingested_at", "_source", "_source_file"):
         assert col in fonte and col in readme, col
+
+
+# --------------------------------------------------------------------------
+# Pré-requisitos: o que o adotante precisa ter ANTES dos dois comandos (#53)
+# --------------------------------------------------------------------------
+
+def test_o_readme_declara_os_pre_requisitos_antes_dos_dois_comandos():
+    """Medido no #47: em Windows o pipeline morre no write da bronze, 51s
+    adentro, com um stack trace de Java sobre `HADOOP_HOME`. Um pré-requisito
+    que some volta a custar isso a cada visitante — então ele é afirmado aqui.
+
+    O teste afirma a POSIÇÃO, não só a presença: um pré-requisito escrito
+    depois do comando que ele condiciona não é pré-requisito, é errata.
+    """
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+
+    pre_requisitos = readme.find("### Prerequisites")
+    comandos = readme.find("pip install -r requirements.txt")
+    assert pre_requisitos != -1, "O README não tem seção de pré-requisitos."
+    assert 0 < pre_requisitos < comandos, (
+        "Os pré-requisitos aparecem depois do comando que eles condicionam."
+    )
+
+    # Java não é opcional e não é óbvio: o PySpark roda na JVM.
+    assert "Java 17" in readme
+
+    # A postura sobre Windows, e o caminho suportado junto dela — dizer que não
+    # roda sem dizer o que fazer deixaria o avaliador sem saída.
+    bloco = readme[pre_requisitos:comandos]
+    assert "WSL" in bloco, "Os pré-requisitos não nomeiam WSL."
+    assert "wsl --install" in bloco, "Falta o comando que resolve."
+
+
+def test_o_readme_explica_por_que_windows_nao_serve():
+    """Não basta mandar usar WSL: um engenheiro de dados quer saber por quê,
+    e a razão é verificável (o PySpark 4.0 embute Hadoop 3.4.1)."""
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    for termo in ("winutils", "HADOOP_HOME", "3.4.1"):
+        assert termo in readme, f"A explicação sobre Windows não cita {termo!r}."
+
+
+def test_a_postura_de_sistema_operacional_esta_no_pyproject():
+    """A prosa pode ser contradita sem que ninguém perceba; o classificador não.
+
+    Diz POSIX porque o caminho suportado em Windows é WSL, que é POSIX — a
+    tensão está resolvida no metadado e explicada no README.
+    """
+    import tomllib
+
+    raiz = Path(__file__).resolve().parents[1]
+    cfg = tomllib.loads((raiz / "pyproject.toml").read_text(encoding="utf-8"))
+    classifiers = cfg["project"]["classifiers"]
+
+    assert "Operating System :: POSIX :: Linux" in classifiers
+    assert "Operating System :: MacOS" in classifiers
+    assert not any(
+        "Windows" in c for c in classifiers
+    ), "Declarar Windows contradiz a postura decidida no #53."
