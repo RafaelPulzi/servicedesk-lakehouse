@@ -51,7 +51,16 @@ null; anything else is a bug worth reporting.
 | `technician_name` | `string` | Display name of that technician. Convenience only — join on `technician_id`, not on this. | no technician was assigned |
 | `site` | `string` | Where the requester is based. Free text from the source. | the source left it empty |
 | `status` | `string` | The ticket's state, as one of exactly four **canonical codes**: `open`, `in_progress`, `resolved`, `cancelled`. Your source's own vocabulary is translated into these by `status_map`, so SQL written against this column is portable across sources. These four codes are part of the contract. | never |
-| `reopened` | `boolean` | Whether the ticket was reopened after being resolved. | never |
+| `reopened` | `boolean` | Whether the ticket was reopened after being resolved. **As trustworthy as the source that delivered it** — see the note below. | never |
+
+> **On `reopened`, and the metrics built on it.** This column cannot be null, so
+> a source that does not record reopening at all has no honest value to deliver
+> and tends to arrive as `false` for every row. That makes `reopen_rate_pct` in
+> `mart_cycle_kpi` read **0.0%**, which is "nobody reopens tickets" and not "we
+> do not track it" — two different facts the column cannot tell apart. Before
+> writing SQL against it, or quoting the rate, find out whether your source
+> actually tracks reopening. Nothing about the column's shape changes; what you
+> are reading is what it means.
 
 ### First response
 

@@ -10,7 +10,7 @@
 ![AWS S3](https://img.shields.io/badge/AWS%20S3-storage-569A31?logo=amazons3&logoColor=white)
 ![Databricks](https://img.shields.io/badge/Databricks-job-FF3621?logo=databricks&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-serving-4169E1?logo=postgresql&logoColor=white)
-![pytest](https://img.shields.io/badge/pytest-302%20tests-0A9EDC?logo=pytest&logoColor=white)
+![pytest](https://img.shields.io/badge/pytest-306%20tests-0A9EDC?logo=pytest&logoColor=white)
 ![CI](https://img.shields.io/badge/GitHub%20Actions-CI-2088FF?logo=githubactions&logoColor=white)
 
 </div>
@@ -104,6 +104,42 @@ streamlit run dashboard/app.py          # http://localhost:8501
 
 This is the whole path. There are three steps and the third one is `run`.
 
+### Before you write anything: does your source export CSV?
+
+If somebody in your operation can click "export" and get a CSV, you may not need
+to write Python at all. The [`csv_files`](src/servicedesk_pipeline/adapters/csv_files.py)
+adapter is already written, already tested, and reads a directory of exports —
+one file per cycle, named so they sort chronologically.
+
+What it needs is a CSV that already carries the contract's 16 field names. No
+commercial tool exports them, so here is the whole path from a real export —
+spreadsheet work and configuration, no code:
+
+1. **Rename your columns** to the contract's names, in your export template or
+   in a spreadsheet. A typical helpdesk export covers 12 of the 16.
+2. **Add `export_date`** as a constant column: the date that export was taken.
+   No tool exports its own reference date, and the pipeline needs it to know
+   which cycle the file describes.
+3. **Add the fields your tool does not export, empty.** `technician_id` and
+   `first_response_minutes` are both allowed to be null — an empty column is a
+   valid answer, it just costs you the metrics built on them.
+4. **Decide what to do about `reopened`** — read the warning below first.
+5. **Configure** `status_map` and the SLA policy with your own vocabulary
+   (`Resolvido`, `Alta`), so the quality gate accepts your values. That is YAML,
+   not code — see [step 3](#3-configure).
+
+> ⚠️ **`reopened` has no honest empty value.** The contract does not allow it to
+> be null, so the tempting move is to fill it `false` for every row. Do not do
+> that without knowing the cost: `reopen_rate_pct`, published in
+> `mart_cycle_kpi` and read by whoever gets the report, becomes a confident
+> **0.0%** — which reads as "nobody reopens tickets", not as "we do not track
+> it". No quality check catches it, because `false` is a perfectly valid
+> boolean. If your tool keeps reopening in the ticket's history rather than in a
+> column, deriving that field is precisely the reason to write an adapter.
+
+Everything else about your source — an API, a database, pagination, joining two
+tables — is the next section.
+
 ### 1. Write your adapter
 
 **This is the only code you write.** A source adapter is the single integration
@@ -116,10 +152,8 @@ Start from an existing one:
 - [`adapters/reference.py`](src/servicedesk_pipeline/adapters/reference.py) — the
   reference adapter, ~80 lines of code. Read this one first.
 - [`adapters/csv_files.py`](src/servicedesk_pipeline/adapters/csv_files.py) — a
-  directory of CSVs, the common case for exporting by hand. If your exports
-  **already carry the contract's 16 field names**, this adapter runs them with
-  no code from you: point `source.options.directory` at the folder and go. Any
-  other export needs an adapter — see below.
+  directory of CSVs, the common case for exporting by hand. Read it if your
+  source is files but the no-code path above does not fit.
 
 One method is required. The other two are optional:
 
@@ -509,7 +543,7 @@ src/servicedesk_pipeline/
 └── run_pipeline.py      # orchestrator (CLI)
 dashboard/               # Streamlit example (see above)
 sql/gold_models.sql      # documented analytical SQL, mirrors transform_gold
-tests/                   # 302 tests (pytest)
+tests/                   # 306 tests (pytest)
 docs/contracts/          # ⭐ the fact_tickets public contract — read before SQL
 docs/adr/                # architecture decision records
 GLOSSARY.md              # canonical domain vocabulary

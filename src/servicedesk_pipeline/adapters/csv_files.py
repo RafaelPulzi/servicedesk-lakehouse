@@ -23,6 +23,23 @@ Opções (em ``source.options``)
 
 Não há ``prepare``: os arquivos já existem. Quem os produz é a operação, não o
 pipeline — essa é justamente a diferença para o adaptador de referência.
+
+O caminho sem código
+--------------------
+Este adaptador é o único jeito de adotar o projeto sem escrever Python — e ele
+exige um CSV que **já traga os 16 nomes do contrato de entrada**. Nenhuma
+ferramenta comercial exporta assim, então na prática há trabalho de planilha
+antes: renomear as colunas, acrescentar ``export_date`` como coluna constante,
+e deixar vazias as que a origem não exporta (``technician_id`` e
+``first_response_minutes`` aceitam nulo).
+
+``reopened`` é a exceção, e vale um aviso: o contrato não o deixa ser nulo,
+então a tentação é preencher ``false`` em toda linha. Isso **fabrica métrica
+publicada** — ``reopen_rate_pct``, em ``mart_cycle_kpi``, vira 0,0% com cara de
+número medido, e checagem nenhuma do gate pega, porque ``false`` é um booleano
+válido. Origem que guarda reabertura no histórico do chamado, e não em coluna,
+é exatamente o caso em que vale escrever um adaptador: derivar esse campo é o
+que um adaptador faz e uma planilha não.
 """
 from __future__ import annotations
 
