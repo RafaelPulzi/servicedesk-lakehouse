@@ -1,0 +1,114 @@
+# Medição descartável da jornada do adotante (ticket #47 do mapa #46).
+# Este workflow NÃO faz parte do projeto: vive só no branch measure/adopter-walk,
+# existe para produzir números, e o branch nunca é mergeado.
+name: adopter-walk
+
+on:
+  push:
+    branches: [measure/**]
+  workflow_dispatch:
+
+jobs:
+  walk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Java 17 (o README nao menciona que isto e obrigatorio)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Python 3.11 (SEM cache de pip - o adotante tem cache frio)
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: "PASSO 1 - pip install (cache frio)"
+        run: |
+          echo "::group::pip install"
+          S=$SECONDS
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -e .
+          echo "PASSO1_SEGUNDOS=$((SECONDS-S))" >> $GITHUB_ENV
+          echo "::endgroup::"
+          echo "pacotes instalados: $(pip list --format=freeze | wc -l)"
+          du -sh "$(python -c 'import site;print(site.getsitepackages()[0])')" || true
+
+      - name: "PASSO 2 - os dois comandos do README, COM OS DEFAULTS (table_format: delta)"
+        id: defaults
+        continue-on-error: true
+        run: |
+          S=$SECONDS
+          python -m servicedesk_pipeline.run_pipeline --steps source bronze silver quality gold
+          echo "PASSO2_SEGUNDOS=$((SECONDS-S))" >> $GITHUB_ENV
+
+      - name: "PASSO 2 - onde a saida foi parar de verdade"
+        if: always()
+        run: |
+          echo "--- o README promete ./lakehouse/ ---"
+          ls -la ./lakehouse 2>&1 | head -3 || echo "(nao existe)"
+          echo "--- o que de fato foi criado ---"
+          find ./data -maxdepth 3 -type d 2>/dev/null | head -20 || echo "(nada)"
+          echo "--- formato dos arquivos escritos ---"
+          find ./data -name '*.parquet' 2>/dev/null | head -3
+          find ./data -name '_delta_log' -type d 2>/dev/null | head -3
+
+      - name: "PASSO 3 - o dashboard sobe?"
+        if: always()
+        continue-on-error: true
+        run: |
+          S=$SECONDS
+          timeout 60 streamlit run dashboard/app.py --server.headless true --server.port 8501 &
+          sleep 25
+          curl -sS -o /dev/null -w "http %{http_code}\n" http://localhost:8501 || echo "nao respondeu"
+          echo "PASSO3_SEGUNDOS=$((SECONDS-S))" >> $GITHUB_ENV
+
+      - name: "PASSO 4 - o caminho SEM CODIGO: csv_files sobre export que NAO veio do simulador"
+        if: always()
+        continue-on-error: true
+        run: |
+          rm -rf ./data
+          python - <<'PY'
+          import yaml
+          c = yaml.safe_load(open('config/settings.yaml', encoding='utf-8'))
+          c['source'] = {'adapter': 'csv_files',
+                         'options': {'directory': './.measure/exports', 'delimiter': ';'}}
+          yaml.safe_dump(c, open('config/settings.yaml','w',encoding='utf-8'), allow_unicode=True)
+          PY
+          S=$SECONDS
+          python -m servicedesk_pipeline.run_pipeline --steps source bronze silver quality gold --no-postgres
+          echo "PASSO4_SEGUNDOS=$((SECONDS-S))" >> $GITHUB_ENV
+
+      - name: "PASSO 5 - e com um export com a cara de um GLPI de verdade?"
+        if: always()
+        continue-on-error: true
+        run: |
+          rm -rf ./data
+          mkdir -p ./.measure/glpi && cp ./.measure/chamados_2026-01.csv ./.measure/glpi/
+          python - <<'PY'
+          import yaml
+          c = yaml.safe_load(open('config/settings.yaml', encoding='utf-8'))
+          c['source'] = {'adapter': 'csv_files',
+                         'options': {'directory': './.measure/glpi', 'delimiter': ';'}}
+          yaml.safe_dump(c, open('config/settings.yaml','w',encoding='utf-8'), allow_unicode=True)
+          PY
+          python -m servicedesk_pipeline.run_pipeline --steps source bronze --no-postgres
+
+      - name: "RESUMO"
+        if: always()
+        run: |
+          {
+            echo "## Jornada do adotante, cronometrada"
+            echo ""
+            echo "| passo | segundos |"
+            echo "|---|---|"
+            echo "| 1. pip install (cache frio) | ${PASSO1_SEGUNDOS:-falhou} |"
+            echo "| 2. run_pipeline com defaults (delta) | ${PASSO2_SEGUNDOS:-falhou} |"
+            echo "| 3. dashboard sobe | ${PASSO3_SEGUNDOS:-falhou} |"
+            echo "| 4. csv_files, export proprio | ${PASSO4_SEGUNDOS:-falhou} |"
+          } >> $GITHUB_STEP_SUMMARY
+          cat $GITHUB_STEP_SUMMARY
