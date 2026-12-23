@@ -5,7 +5,11 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "servicedesk-lakehouse"
 version = "2.0.0"
-description = "Pipeline de dados (lakehouse) para analytics de chamados de Service Desk"
+# Em inglês, e igual à descrição do repositório: a superfície pública do
+# projeto passou para inglês na 2.0.0 (README, configuração, contrato), e
+# uma descrição em português aqui era o último lugar fora de passo. O corpo
+# do domínio — GLOSSARY e ADRs — segue em pt-BR de propósito.
+description = "Adoptable Service Desk lakehouse (PySpark + Delta): write one source adapter, write one config file, never touch the core."
 requires-python = ">=3.10"
 dependencies = [
     "pyspark==4.0.0",
