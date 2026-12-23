@@ -96,7 +96,7 @@ jobs:
                          'options': {'directory': './.measure/glpi', 'delimiter': ';'}}
           yaml.safe_dump(c, open('config/settings.yaml','w',encoding='utf-8'), allow_unicode=True)
           PY
-          python -m servicedesk_pipeline.run_pipeline --steps source bronze --no-postgres
+          python -m servicedesk_pipeline.run_pipeline --steps source bronze silver --no-postgres
 
       - name: "RESUMO"
         if: always()

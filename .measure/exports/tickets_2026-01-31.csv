@@ -1,0 +1,6 @@
+ticket_id;opened_at;closed_at;status;priority;category;channel;site;technician_id;technician_name;requester_id;first_response_minutes;resolution_minutes;satisfaction_score;reopened;export_date
+INC-1001;2026-01-04 08:12:00;2026-01-04 09:40:00;Resolvido;Alta;Rede;Portal;Matriz;TEC-07;Ana Souza;USR-3301;12;88;5;false;2026-01-31 23:59:00
+INC-1002;2026-01-06 14:03:00;;Em Andamento;Crítica;Servidor;Telefone;Matriz;TEC-02;Bruno Lima;USR-3310;8;;;false;2026-01-31 23:59:00
+INC-1003;2026-01-09 10:55:00;2026-01-12 16:20:00;Resolvido;Média;Software;E-mail;Filial Sul;TEC-07;Ana Souza;USR-3344;45;4765;4;true;2026-01-31 23:59:00
+INC-1004;2026-01-15 09:00:00;2026-01-15 09:35:00;Cancelado;Baixa;Acesso;Portal;Filial Norte;TEC-11;Carla Dias;USR-3390;5;;;false;2026-01-31 23:59:00
+INC-1005;2026-01-22 17:41:00;;Aberto;Alta;Rede;Portal;Filial Sul;TEC-02;Bruno Lima;USR-3402;;;;false;2026-01-31 23:59:00
