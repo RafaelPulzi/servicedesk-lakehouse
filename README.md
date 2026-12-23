@@ -10,7 +10,7 @@
 ![AWS S3](https://img.shields.io/badge/AWS%20S3-storage-569A31?logo=amazons3&logoColor=white)
 ![Databricks](https://img.shields.io/badge/Databricks-job-FF3621?logo=databricks&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-serving-4169E1?logo=postgresql&logoColor=white)
-![pytest](https://img.shields.io/badge/pytest-309%20tests-0A9EDC?logo=pytest&logoColor=white)
+![pytest](https://img.shields.io/badge/pytest-311%20tests-0A9EDC?logo=pytest&logoColor=white)
 ![CI](https://img.shields.io/badge/GitHub%20Actions-CI-2088FF?logo=githubactions&logoColor=white)
 
 </div>
@@ -115,6 +115,53 @@ Add the dashboard:
 ```bash
 streamlit run dashboard/app.py          # http://localhost:8501
 ```
+
+---
+
+## What is verified, and what is not
+
+If you evaluate data projects you already have the sceptical question: *has this
+ever run on real data?* Here is the honest answer, because you would find it out
+anyway and finding it out later is worse.
+
+**The source this was built against cannot be published.** It is a real Service
+Desk operation under NDA, which is why the repository ships a simulator instead
+of a sample dump. The simulator is not a happy path: it reproduces the defects
+that make this kind of data annoying — the same ticket reappearing across
+exports with a different state, missing closure timestamps, satisfaction scores
+that are absent more often than present.
+
+**Verified:**
+
+- **311 tests** on every push, in a hermetic CI that writes Parquet and reaches
+  no network and no database.
+- The pipeline end to end over simulated exports — source through bronze,
+  silver, the quality gate, gold and the marts — plus the dashboard serving.
+- **Two independent adapters against the same input contract**: the reference
+  one and [`csv_files`](src/servicedesk_pipeline/adapters/csv_files.py). The
+  second exists precisely to prove the boundary is a boundary; if writing it had
+  required touching the core, the protocol would have been wrong.
+- The walk from an empty folder to a serving lakehouse, **measured** rather than
+  assumed: about two and a half minutes, on Linux.
+
+**Not verified:**
+
+- **No export from a real commercial tool has ever passed through here.** No
+  Jira, no ServiceNow, no GLPI. What has been tested is a hand-built CSV shaped
+  like a GLPI export — enough to find where the journey breaks, not enough to
+  call the integration proven.
+- **No production run.** Nobody, the author included, operates this against a
+  live Service Desk.
+- **The WSL path is documented but not exercised first-hand.** The Windows
+  posture above is derived from the failure this project hits on Windows and
+  from what PySpark bundles, not from a verified WSL run.
+
+**How you close that gap for your own source, without trusting us:** inherit
+[`adapters/contract_kit.py`](src/servicedesk_pipeline/adapters/contract_kit.py)
+in your own test suite, point it at your adapter, and your CI tells you whether
+your source meets the contract — field by field, type by type, including that
+the reference date is constant within an export. The gap is not closed by a
+promise from this project. It is closed by you, with a tool this project ships.
 
 ---
 
@@ -561,7 +608,7 @@ src/servicedesk_pipeline/
 └── run_pipeline.py      # orchestrator (CLI)
 dashboard/               # Streamlit example (see above)
 sql/gold_models.sql      # documented analytical SQL, mirrors transform_gold
-tests/                   # 309 tests (pytest)
+tests/                   # 311 tests (pytest)
 docs/contracts/          # ⭐ the fact_tickets public contract — read before SQL
 docs/adr/                # architecture decision records
 GLOSSARY.md              # canonical domain vocabulary
