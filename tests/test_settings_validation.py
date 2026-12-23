@@ -106,12 +106,12 @@ def test_todos_os_problemas_de_forma_vem_de_uma_vez(raw):
 def test_chave_digitada_errada_e_apontada_com_as_conhecidas(raw):
     """Uma chave a mais costuma ser uma chave a menos escrita errado — e sem
     esta checagem ela viraria um default silencioso."""
-    raw["ingestion"]["tickets_per_runn"] = raw["ingestion"].pop("tickets_per_run")
+    raw["spark"]["shuffle_partitionss"] = raw["spark"].pop("shuffle_partitions")
     with pytest.raises(ConfigurationError) as err:
         _validar(raw)
     msg = str(err.value)
-    assert "tickets_per_runn" in msg
-    assert "tickets_per_run" in msg
+    assert "shuffle_partitionss" in msg
+    assert "shuffle_partitions" in msg
 
 
 def test_secao_desconhecida_e_apontada(raw):
@@ -123,11 +123,10 @@ def test_secao_desconhecida_e_apontada(raw):
 
 
 def test_chave_obrigatoria_ausente_e_nomeada(raw):
-    del raw["ingestion"]["cycles"]
-    raw["ingestion"].pop("raw_format")
+    del raw["storage"]["local_root"]
     with pytest.raises(ConfigurationError) as err:
         _validar(raw)
-    assert "raw_format" in str(err.value)
+    assert "local_root" in str(err.value)
 
 
 # --------------------------------------------------------------------------

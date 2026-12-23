@@ -24,13 +24,6 @@ spark:
   master: "local[*]"        # em cluster/Databricks este valor é ignorado
   shuffle_partitions: 8
 
-# Opções do ADAPTADOR DE REFERÊNCIA (não do núcleo): quanto simular e em que
-# formato gravar os arquivos raw. Outro adaptador tem outras opções.
-ingestion:
-  raw_format: json          # formato dos arquivos de entrada (raw)
-  tickets_per_run: 20000    # chamados simulados ao longo do período
-  cycles: 6                 # exports mensais gerados pelo simulador (1 arquivo raw por ciclo)
-
 # Origem do dado — a ÚNICA fronteira de integração do projeto (ADR 0004).
 #
 # O núcleo (limpeza, gate, fato, marts) não conhece origem alguma. Para integrar
@@ -46,14 +39,22 @@ ingestion:
 # edição exige `full_export`.
 source:
   adapter: reference
-  # Opções DO ADAPTADOR. O núcleo não as interpreta: repassa o mapa, e o
-  # adaptador recusa o que não entende. Cada adaptador documenta as suas.
+  # Opções DO ADAPTADOR, e o único lugar onde elas moram. O núcleo não as
+  # interpreta: repassa o mapa, e o adaptador recusa o que não entende. Cada
+  # adaptador documenta as suas, e configuração errada falha antes do Spark.
   #
   #   adapter: csv_files
   #   options:
   #     directory: ./data/exports   # um CSV por export, nomeado em ordem
   #     delimiter: ";"
-  options: {}
+  #
+  # As de baixo são do adaptador de referência: quanto simular e em que formato
+  # gravar os arquivos raw. Até a 1.x viviam numa seção `ingestion` no topo
+  # deste arquivo — herança de quando este adaptador ERA o pipeline.
+  options:
+    raw_format: json          # json (JSON lines) ou csv
+    tickets_per_run: 20000    # chamados simulados ao longo do período
+    cycles: 6                 # exports mensais gerados (1 arquivo raw por ciclo)
 
 # Marts ADICIONAIS do adotante (ADR 0006).
 #

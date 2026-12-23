@@ -18,6 +18,14 @@ Um adaptador entrega **exports**: lotes de chamados no estado em que estavam
 num instante, com a data de referência explícita em cada linha
 (``export_date``). Os campos obrigatórios estão em ``REQUIRED_FIELDS``.
 
+Opções
+------
+Tudo o que um adaptador precisa saber para funcionar vem de ``source.options``,
+e esse é o **único** lugar: o núcleo repassa o mapa sem interpretar, e o
+adaptador recusa o que não entende (``validate_options``). Não há seção de
+configuração por adaptador no topo do YAML — a de referência não é privilegiada
+por ter vindo primeiro.
+
 Capacidade
 ----------
 Todo adaptador **declara** o que entrega:
@@ -136,6 +144,26 @@ class SourceAdapter(ABC):
                 f"{cls.__name__}.capability = {declared!r} é desconhecida. "
                 f"Aceitas: {', '.join(CAPABILITIES)}."
             )
+
+    def validate_options(self, settings) -> None:  # noqa: ANN001
+        """Confere as opções de ``source.options``, antes de qualquer trabalho.
+
+        O núcleo não interpreta opção de adaptador nenhuma (ADR 0004) — mas
+        ele precisa que **alguém** as confira cedo, e o único que sabe o que
+        ``directory`` ou ``raw_format`` significam é quem as lê. Então o núcleo
+        não lê o mapa: ele pergunta ao dono.
+
+        Sem este gancho, a validação de opção só aconteceria em ``prepare`` ou
+        em ``fetch_exports``. ``prepare`` só roda se a etapa ``source`` estiver
+        nas ``--steps``: quem rodasse ``--steps bronze silver`` com um
+        ``directory`` errado descobriria depois de a SparkSession subir, que é
+        exatamente o minuto perdido que a validação antecipada existe para
+        evitar.
+
+        Levante ``AdapterError`` nomeando a chave e o valor aceito. O padrão é
+        não fazer nada: um adaptador sem opções não tem o que validar.
+        """
+        return None
 
     def prepare(self, settings) -> None:  # noqa: ANN001
         """Materializa o que a origem precisa antes de ser lida.

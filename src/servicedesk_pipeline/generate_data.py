@@ -280,13 +280,17 @@ def write_raw(exports: list[dict], raw_path: str, raw_format: str = "json") -> l
 
 
 def main() -> None:
+    """Gera a carga simulada avulsa, sem rodar o pipeline.
+
+    Delega ao adaptador de referência em vez de repetir a chamada: as opções
+    (``raw_format``, ``tickets_per_run``, ``cycles``) são dele, e resolvê-las
+    aqui de novo deixaria os defaults em dois lugares que silenciosamente
+    divergiriam.
+    """
+    from .adapters.reference import ReferenceAdapter
     from .config import load_settings
 
-    settings = load_settings()
-    exports = generate_exports(settings.tickets_per_run, cycles=settings.cycles)
-    targets = write_raw(exports, settings.raw_path(), settings.raw_format)
-    total = sum(len(e["tickets"]) for e in exports)
-    print(f"[generate_data] {len(exports)} exports, {total} registros -> {targets[-1]}")
+    ReferenceAdapter().prepare(load_settings())
 
 
 if __name__ == "__main__":

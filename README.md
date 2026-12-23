@@ -10,7 +10,7 @@
 ![AWS S3](https://img.shields.io/badge/AWS%20S3-storage-569A31?logo=amazons3&logoColor=white)
 ![Databricks](https://img.shields.io/badge/Databricks-job-FF3621?logo=databricks&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-serving-4169E1?logo=postgresql&logoColor=white)
-![pytest](https://img.shields.io/badge/pytest-257%20tests-0A9EDC?logo=pytest&logoColor=white)
+![pytest](https://img.shields.io/badge/pytest-281%20tests-0A9EDC?logo=pytest&logoColor=white)
 ![CI](https://img.shields.io/badge/GitHub%20Actions-CI-2088FF?logo=githubactions&logoColor=white)
 
 </div>
@@ -100,16 +100,19 @@ know whether your data came from a CSV, a Jira API or a ServiceNow table.
 Start from an existing one:
 
 - [`adapters/reference.py`](src/servicedesk_pipeline/adapters/reference.py) — the
-  reference adapter, 70 lines. Read this one first.
+  reference adapter, ~80 lines of code. Read this one first.
 - [`adapters/csv_files.py`](src/servicedesk_pipeline/adapters/csv_files.py) — a
   directory of CSVs, the common case for exporting by hand. If your source is
   files, you may not need to write anything at all.
 
-An adapter does two things:
+One method is required. The other two are optional:
 
 ```python
 class MyAdapter(SourceAdapter):
     capability = CAPABILITY_FULL_EXPORT      # or CAPABILITY_INCREMENTAL
+
+    def validate_options(self, settings):    # optional
+        """Reject bad `source.options` — the core asks you, it does not read them."""
 
     def prepare(self, settings):             # optional
         """Materialize the load, if your source needs it. An API does not."""
@@ -122,6 +125,13 @@ class MyAdapter(SourceAdapter):
 property of your source rather than a preference. Features require capabilities:
 edition rebuild requires `full_export`, and is refused — with an explanation —
 over an `incremental` source.
+
+Everything your adapter needs to be told lives in `source.options`, and that is
+the only place. The core passes the map through without interpreting it, so
+`directory`, `delimiter` or `page_size` mean whatever you decide — and because
+only you know that, only you can reject what is wrong. `validate_options` is
+where you do it, and the core calls it **before the Spark session starts**, so a
+typo in your configuration costs a second instead of several minutes.
 
 The input contract (16 fields, with types and meanings) is documented in
 `REQUIRED_FIELDS` in [`adapters/base.py`](src/servicedesk_pipeline/adapters/base.py).
@@ -221,9 +231,12 @@ override from your scheduler is checked too.
 > This happens before the Spark session exists, so a typo costs a second
 > instead of several minutes.
 
-**2. The adapter is resolved** from `source.adapter`, and its import is verified.
+**2. The adapter is resolved** from `source.adapter`, its import is verified, and
+it is asked to check its own `source.options`. The core never reads those
+options — it asks the adapter that owns them.
 
-> ⛔ **Stops here** if the adapter cannot be imported or is not a `SourceAdapter`.
+> ⛔ **Stops here** if the adapter cannot be imported, is not a `SourceAdapter`,
+> or rejects its options. Still no Spark.
 
 **3. `source` step — the adapter materializes its load.** `adapter.prepare()`.
 The reference adapter simulates tickets and writes raw files; the CSV adapter
@@ -471,7 +484,7 @@ src/servicedesk_pipeline/
 └── run_pipeline.py      # orchestrator (CLI)
 dashboard/               # Streamlit example (see above)
 sql/gold_models.sql      # documented analytical SQL, mirrors transform_gold
-tests/                   # 257 tests (pytest)
+tests/                   # 281 tests (pytest)
 docs/contracts/          # ⭐ the fact_tickets public contract — read before SQL
 docs/adr/                # architecture decision records
 GLOSSARY.md              # canonical domain vocabulary

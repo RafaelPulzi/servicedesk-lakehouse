@@ -72,6 +72,16 @@ class CsvFilesAdapter(SourceAdapter):
 
         return {**OPTION_DEFAULTS, **{k: str(v) for k, v in raw.items()}}
 
+    def validate_options(self, settings) -> None:  # noqa: ANN001
+        """Gancho de fail-fast do protocolo: resolver já é validar.
+
+        A checagem de que o diretório **existe** não vem aqui, e sim em
+        ``prepare``: validar configuração é olhar o YAML, e tocar o disco é
+        outra coisa. Um diretório que some entre a validação e a leitura não é
+        erro de configuração.
+        """
+        self._options(settings)
+
     def prepare(self, settings) -> None:  # noqa: ANN001
         """Não materializa nada — só confere que há de onde ler.
 
