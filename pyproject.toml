@@ -10,7 +10,11 @@ version = "2.0.0"
 # uma descrição em português aqui era o último lugar fora de passo. O corpo
 # do domínio — GLOSSARY e ADRs — segue em pt-BR de propósito.
 description = "Adoptable Service Desk lakehouse (PySpark + Delta): write one source adapter, write one config file, never touch the core."
-requires-python = ">=3.10"
+# O teto é do PySpark, não nosso: a 4.0.0 suporta 3.9 a 3.13 e declara
+# `>=3.9` sem teto nenhum, então `pip` instala em 3.14 sem reclamar e o
+# problema só aparece depois, longe da causa. Declarar aqui faz a recusa
+# acontecer na resolução de dependência, com mensagem que diz o porquê.
+requires-python = ">=3.10,<3.14"
 dependencies = [
     "pyspark==4.0.0",
     "PyYAML>=6.0",

@@ -400,3 +400,33 @@ def test_a_descricao_do_pacote_esta_em_ingles_como_o_resto_da_superficie():
     assert "Service Desk lakehouse" in descricao
     for palavra in ("chamados", "dados", "para analytics"):
         assert palavra not in descricao, f"descrição voltou ao português: {palavra!r}"
+
+
+def test_o_readme_descreve_a_saida_que_o_pipeline_de_fato_escreve():
+    """A medição da issue #47 pegou a porta de entrada mentindo em três pontos:
+    dizia Parquet (escreve Delta), dizia `./lakehouse/` (é `./data/lakehouse/`)
+    e não avisava do download do Maven no primeiro run. Prometer o que não
+    acontece é pior que prometer menos: custa a avaliação de 5 minutos."""
+    raiz = Path(__file__).resolve().parents[1]
+    readme = (raiz / "README.md").read_text(encoding="utf-8")
+    inicio = readme.index("## Try it in two commands")
+    secao = readme[inicio : readme.index("## Adopting it")]
+
+    assert "./data/lakehouse/" in secao
+    assert "writes Parquet under `./lakehouse/`" not in readme
+    assert "Maven" in secao, "o download do primeiro run não está avisado"
+    assert "71,000" in secao, "o volume gerado pelos defaults não está dito"
+
+
+def test_o_teto_de_versao_do_python_esta_declarado():
+    """PySpark 4.0 suporta até 3.13 mas declara `>=3.9` sem teto, então `pip`
+    instala em 3.14 calado. O teto mora aqui para a recusa acontecer na
+    resolução de dependência, e não num erro distante da causa."""
+    import tomllib
+
+    raiz = Path(__file__).resolve().parents[1]
+    cfg = tomllib.loads((raiz / "pyproject.toml").read_text(encoding="utf-8"))
+    requer = cfg["project"]["requires-python"]
+
+    assert "<3.14" in requer
+    assert ">=3.10" in requer
