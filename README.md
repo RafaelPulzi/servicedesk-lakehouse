@@ -10,7 +10,7 @@
 ![AWS S3](https://img.shields.io/badge/AWS%20S3-storage-569A31?logo=amazons3&logoColor=white)
 ![Databricks](https://img.shields.io/badge/Databricks-job-FF3621?logo=databricks&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-serving-4169E1?logo=postgresql&logoColor=white)
-![pytest](https://img.shields.io/badge/pytest-307%20tests-0A9EDC?logo=pytest&logoColor=white)
+![pytest](https://img.shields.io/badge/pytest-309%20tests-0A9EDC?logo=pytest&logoColor=white)
 ![CI](https://img.shields.io/badge/GitHub%20Actions-CI-2088FF?logo=githubactions&logoColor=white)
 
 </div>
@@ -73,7 +73,8 @@ are documented, and you should know them now rather than after a day of work.
 ### Prerequisites
 
 - **Java 17.** PySpark runs on the JVM. `java -version` should print 17.
-- **Python 3.11.**
+- **Python 3.10 to 3.13.** PySpark 4.0 does not support 3.14, and `pip`
+  will not stop you from trying — see the note below.
 - **Linux or macOS. On Windows, use WSL** (`wsl --install`).
 
 > **Why WSL and not Windows directly:** the pipeline cannot write a single
@@ -92,7 +93,24 @@ pip install -r requirements.txt && pip install -e .
 python -m servicedesk_pipeline.run_pipeline --steps source bronze silver quality gold
 ```
 
-That writes Parquet under `./lakehouse/`. Add the dashboard:
+That writes **Delta tables under `./data/lakehouse/`** — bronze, silver and
+gold, plus the raw exports the simulator produced. Two things to expect on a
+first run, neither of them obvious:
+
+- **`pip install` downloads about 440 MB.** PySpark 4.0 publishes no wheel, only
+  a source distribution, so this is a one-off but it is not quick on a home
+  connection. Measured at 48–57 seconds on a GitHub runner with a cold cache;
+  budget more than that for yourself.
+- **The first pipeline run fetches the Delta JARs from Maven**, so it needs
+  network. Delta is the default because it is the production format; `parquet`
+  is the offline fallback (`storage.table_format`), and it is what CI uses.
+
+The defaults simulate **20,000 tickets over 6 monthly exports**, which lands
+around 71,000 raw records — the same ticket reappearing in later exports, by
+design ([ADR 0002](docs/adr/0002-bronze-append-only-de-exports-completos.md)).
+The whole thing takes about two and a half minutes from an empty folder.
+
+Add the dashboard:
 
 ```bash
 streamlit run dashboard/app.py          # http://localhost:8501
@@ -543,7 +561,7 @@ src/servicedesk_pipeline/
 └── run_pipeline.py      # orchestrator (CLI)
 dashboard/               # Streamlit example (see above)
 sql/gold_models.sql      # documented analytical SQL, mirrors transform_gold
-tests/                   # 307 tests (pytest)
+tests/                   # 309 tests (pytest)
 docs/contracts/          # ⭐ the fact_tickets public contract — read before SQL
 docs/adr/                # architecture decision records
 GLOSSARY.md              # canonical domain vocabulary
@@ -551,7 +569,7 @@ GLOSSARY.md              # canonical domain vocabulary
 
 ## Stack
 
-Python 3.11 · PySpark 4.0 · Delta Lake 4.0 · pydantic 2 · PostgreSQL ·
+Python 3.10–3.13 · PySpark 4.0 · Delta Lake 4.0 · pydantic 2 · PostgreSQL ·
 Streamlit · pytest · GitHub Actions · AWS S3 · Databricks
 
 > **About the data:** the real source (corporate tickets) is under NDA and cannot
