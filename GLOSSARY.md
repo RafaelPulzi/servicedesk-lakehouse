@@ -26,6 +26,10 @@ _Avoid_: conector, extrator, ingestor
 Um parâmetro que um adaptador de origem precisa receber para funcionar — o diretório dos CSVs, o separador, o tamanho da página da API. Vive em `source.options`, e só ali: o núcleo repassa o mapa sem interpretar, e quem valida é o adaptador que a lê. Não se confunde com configuração do núcleo (política de SLA, âncora de competência, severidades do gate), que o núcleo conhece e valida.
 _Avoid_: parâmetro de ingestão, setting do conector
 
+**Contrato de entrada** (`input contract`):
+Os 16 campos que todo export precisa trazer para que o pipeline o aceite, com tipo e significado. É o lado do núcleo na fronteira de integração: o adaptador normaliza a origem até ele, e o núcleo o confere antes de anexar à bronze. Cumpri-lo quase sempre exige **derivar** campo que a origem não exporta como coluna — a data de referência do export, a reabertura, a primeira resposta.
+_Avoid_: esquema da bronze, schema de origem, layout do CSV
+
 **Capacidade do adaptador** (`adapter capability`):
 A garantia que um adaptador declara sobre o que entrega — `full_export` (toda a base a cada entrega) ou `incremental` (apenas o que mudou). Funcionalidades exigem capacidades: a reconstrução de edição só é possível sobre `full_export`.
 _Avoid_: modo, tipo de carga

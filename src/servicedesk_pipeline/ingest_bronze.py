@@ -15,13 +15,26 @@ mora do outro lado da fronteira, em ``adapters/``.
 Reingerir o mesmo export gera cargas repetidas na bronze — por design: a
 bronze registra o que chegou, e a silver reduz tudo à última versão de cada
 chamado.
+
+A única coisa que este módulo confere antes de anexar é o **contrato de
+entrada** (``check_export_contract``): que os 16 campos chegaram e que nenhum
+nome de coluna é recusado pelo motor de armazenamento. Conferir aqui não é
+conhecer origem — o contrato de entrada é o lado de cá da fronteira, e a
+conferência vale para todo adaptador, inclusive os que ainda não foram
+escritos. Sem ela, um export de ferramenta real morre no write com uma
+mensagem do Delta sobre *column mapping*, que não diz nada sobre o contrato.
 """
 from __future__ import annotations
 
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
-from .adapters import AdapterError, SourceAdapter, resolve_adapter
+from .adapters import (
+    AdapterError,
+    SourceAdapter,
+    check_export_contract,
+    resolve_adapter,
+)
 from .config import Settings
 from .io_utils import write_table
 
@@ -49,6 +62,7 @@ def run(
     total = 0
     cargas = 0
     for export in adapter.fetch_exports(spark, settings):
+        check_export_contract(export.frame.columns, export.source)
         bronze = to_bronze(export.frame, export.source)
         write_table(bronze, target, settings, mode="append")
         n = bronze.count()

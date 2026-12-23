@@ -7,8 +7,10 @@ from .base import (
     AdapterCapabilityError,
     AdapterError,
     Export,
+    ExportContractError,
     SourceAdapter,
     UnknownAdapterError,
+    check_export_contract,
     require_capability,
     resolve_adapter,
 )
@@ -21,8 +23,10 @@ __all__ = [
     "AdapterCapabilityError",
     "AdapterError",
     "Export",
+    "ExportContractError",
     "SourceAdapter",
     "UnknownAdapterError",
+    "check_export_contract",
     "require_capability",
     "resolve_adapter",
 ]
