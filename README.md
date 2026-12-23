@@ -10,7 +10,7 @@
 ![AWS S3](https://img.shields.io/badge/AWS%20S3-storage-569A31?logo=amazons3&logoColor=white)
 ![Databricks](https://img.shields.io/badge/Databricks-job-FF3621?logo=databricks&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-serving-4169E1?logo=postgresql&logoColor=white)
-![pytest](https://img.shields.io/badge/pytest-281%20tests-0A9EDC?logo=pytest&logoColor=white)
+![pytest](https://img.shields.io/badge/pytest-284%20tests-0A9EDC?logo=pytest&logoColor=white)
 ![CI](https://img.shields.io/badge/GitHub%20Actions-CI-2088FF?logo=githubactions&logoColor=white)
 
 </div>
@@ -70,8 +70,22 @@ are documented, and you should know them now rather than after a day of work.
 
 ## Try it in two commands
 
-No cloud account, no Docker, no credentials. A built-in simulator generates
-realistic exports so you can see the whole thing run:
+### Prerequisites
+
+- **Java 17.** PySpark runs on the JVM. `java -version` should print 17.
+- **Python 3.11.**
+- **Linux or macOS. On Windows, use WSL** (`wsl --install`).
+
+> **Why WSL and not Windows directly:** the pipeline cannot write a single
+> table natively on Windows. Spark needs Hadoop's native binaries — it looks
+> for `winutils.exe` via `HADOOP_HOME` — and the run dies at the bronze write
+> with `HADOOP_HOME and hadoop.home.dir are unset`. There is no community build
+> of those binaries for the Hadoop 3.4.1 that PySpark 4.0 bundles, and this
+> project will not point you at an unofficial one. Inside WSL everything below
+> works unchanged, and that is the supported path.
+
+A built-in simulator generates realistic exports so you can see the whole thing
+run:
 
 ```bash
 pip install -r requirements.txt && pip install -e .
@@ -484,7 +498,7 @@ src/servicedesk_pipeline/
 └── run_pipeline.py      # orchestrator (CLI)
 dashboard/               # Streamlit example (see above)
 sql/gold_models.sql      # documented analytical SQL, mirrors transform_gold
-tests/                   # 281 tests (pytest)
+tests/                   # 284 tests (pytest)
 docs/contracts/          # ⭐ the fact_tickets public contract — read before SQL
 docs/adr/                # architecture decision records
 GLOSSARY.md              # canonical domain vocabulary

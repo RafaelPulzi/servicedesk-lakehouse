@@ -12,6 +12,15 @@ dependencies = [
     "PyYAML>=6.0",
     "pydantic>=2.6",
 ]
+# A postura sobre sistema operacional, legível por máquina. O pipeline não
+# escreve tabela nativamente em Windows: o Spark procura os binários nativos do
+# Hadoop (`winutils.exe` via `HADOOP_HOME`) e não existe build deles para a
+# Hadoop 3.4.1 que o PySpark 4.0 embute. O caminho suportado em Windows é WSL,
+# que é POSIX — por isso o classificador diz POSIX e o README explica o resto.
+classifiers = [
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+]
 
 [tool.setuptools]
 package-dir = {"" = "src"}
