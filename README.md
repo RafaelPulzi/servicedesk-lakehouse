@@ -10,7 +10,7 @@
 ![AWS S3](https://img.shields.io/badge/AWS%20S3-storage-569A31?logo=amazons3&logoColor=white)
 ![Databricks](https://img.shields.io/badge/Databricks-job-FF3621?logo=databricks&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-serving-4169E1?logo=postgresql&logoColor=white)
-![pytest](https://img.shields.io/badge/pytest-284%20tests-0A9EDC?logo=pytest&logoColor=white)
+![pytest](https://img.shields.io/badge/pytest-302%20tests-0A9EDC?logo=pytest&logoColor=white)
 ![CI](https://img.shields.io/badge/GitHub%20Actions-CI-2088FF?logo=githubactions&logoColor=white)
 
 </div>
@@ -116,8 +116,10 @@ Start from an existing one:
 - [`adapters/reference.py`](src/servicedesk_pipeline/adapters/reference.py) — the
   reference adapter, ~80 lines of code. Read this one first.
 - [`adapters/csv_files.py`](src/servicedesk_pipeline/adapters/csv_files.py) — a
-  directory of CSVs, the common case for exporting by hand. If your source is
-  files, you may not need to write anything at all.
+  directory of CSVs, the common case for exporting by hand. If your exports
+  **already carry the contract's 16 field names**, this adapter runs them with
+  no code from you: point `source.options.directory` at the folder and go. Any
+  other export needs an adapter — see below.
 
 One method is required. The other two are optional:
 
@@ -150,6 +152,15 @@ typo in your configuration costs a second instead of several minutes.
 The input contract (16 fields, with types and meanings) is documented in
 `REQUIRED_FIELDS` in [`adapters/base.py`](src/servicedesk_pipeline/adapters/base.py).
 Your adapter may deliver everything as text; converting is the silver layer's job.
+
+The core checks that contract on every export, before writing anything, so a
+delivery that misses a field fails in a second with the missing names listed.
+Expect to **derive** some of them: a real tool export rarely carries all 16. The
+export's own reference date is not usually a column, and whether a ticket was
+ever reopened, or how long the first response took, tend to live in the
+ticket's history rather than in a field. That derivation is what an adapter is
+for, and it is why renaming columns is not enough
+([ADR 0004](docs/adr/0004-capacidade-do-adaptador-de-origem.md)).
 
 ### 2. Validate your adapter in your own CI
 
@@ -498,7 +509,7 @@ src/servicedesk_pipeline/
 └── run_pipeline.py      # orchestrator (CLI)
 dashboard/               # Streamlit example (see above)
 sql/gold_models.sql      # documented analytical SQL, mirrors transform_gold
-tests/                   # 284 tests (pytest)
+tests/                   # 302 tests (pytest)
 docs/contracts/          # ⭐ the fact_tickets public contract — read before SQL
 docs/adr/                # architecture decision records
 GLOSSARY.md              # canonical domain vocabulary

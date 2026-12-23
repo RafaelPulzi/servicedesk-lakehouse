@@ -102,6 +102,13 @@ FIELD_TYPES: dict[str, str] = {
 # aberto não tem encerramento, e nem toda origem registra primeira resposta.
 NEVER_NULL_FIELDS: tuple[str, ...] = ("ticket_id", "opened_at", "export_date")
 
+# Caracteres que o Delta recusa em nome de coluna. O conjunto é do motor, não
+# nosso: ele aparece literalmente na mensagem do
+# ``DELTA_INVALID_CHARACTERS_IN_COLUMN_NAMES``. Nome de coluna de ferramenta
+# real quase sempre tem espaço ou parêntese ("Tempo de solução (minutos)"), e
+# por isso o write da bronze é onde um export real morre primeiro.
+FORBIDDEN_IN_COLUMN_NAMES: str = " ,;{}()\n\t="
+
 
 class Export(NamedTuple):
     """Uma entrega da origem, pronta para a bronze."""
@@ -123,6 +130,10 @@ class UnknownAdapterError(AdapterError):
 
 class AdapterCapabilityError(AdapterError):
     """A capacidade declarada é desconhecida, ou não atende a funcionalidade."""
+
+
+class ExportContractError(AdapterError):
+    """O export entregue não cumpre o contrato de entrada."""
 
 
 class SourceAdapter(ABC):
@@ -255,3 +266,55 @@ def resolve_adapter(settings) -> SourceAdapter:  # noqa: ANN001
     name = settings.source_adapter
     path = BUILT_IN_ADAPTERS.get(name, name)
     return _import_adapter(path)()
+
+
+# --- conferência do contrato ------------------------------------------------
+def check_export_contract(columns, source: str) -> None:
+    """Confere um export contra o contrato de entrada, antes de escrevê-lo.
+
+    Quem chama é o **núcleo**, não o adaptador, e isso não fere a fronteira do
+    ADR 0004: o contrato de entrada é o lado de cá dela. O núcleo segue sem
+    saber de onde o dado veio — ele só confere que chegou na forma combinada.
+
+    Sem esta conferência, um export de ferramenta real morre no write da bronze
+    com ``DELTA_INVALID_CHARACTERS_IN_COLUMN_NAMES``, uma mensagem do motor de
+    armazenamento que manda o adotante habilitar *column mapping* do Delta — e
+    não diz nada sobre os 16 campos que o pipeline precisa. Trocar esse erro
+    pelo nosso não torna o export real executável: ele **não é**, sem lógica de
+    origem. O que muda é que o adotante passa a saber por quê.
+
+    A recusa de nome de coluna não olha o formato de tabela, embora só o
+    Delta recuse: o default é Delta, e um export aceito sob Parquet e
+    recusado sob Delta seria uma armadilha pior que uma regra única — o
+    adotante desenvolveria num formato e quebraria no outro.
+    """
+    presentes = set(columns)
+    faltando = [campo for campo in REQUIRED_FIELDS if campo not in presentes]
+    if faltando:
+        raise ExportContractError(
+            f"[{source}] o export não cumpre o contrato de entrada: "
+            f"falta(m) {len(faltando)} de {len(REQUIRED_FIELDS)} campo(s) — "
+            f"{', '.join(faltando)}.\n"
+            "Export de ferramenta real quase nunca traz os 16: a data de "
+            "referência do export, a reabertura e a primeira resposta costumam "
+            "vir do histórico do chamado, e não de uma coluna. Derivar o que "
+            "falta é trabalho do ADAPTADOR, e é exatamente para isso que ele "
+            "existe (ADR 0004) — renomear coluna não resolve.\n"
+            "Os 16 campos, com tipo e significado, estão em REQUIRED_FIELDS, "
+            "em servicedesk_pipeline/adapters/base.py."
+        )
+
+    recusadas = sorted(
+        coluna
+        for coluna in columns
+        if any(c in coluna for c in FORBIDDEN_IN_COLUMN_NAMES)
+    )
+    if recusadas:
+        raise ExportContractError(
+            f"[{source}] o export cumpre o contrato, mas traz coluna(s) cujo "
+            f"nome o Delta recusa: {', '.join(repr(c) for c in recusadas)}.\n"
+            "A bronze preserva os nomes da origem por design (ADR 0002), então "
+            "quem descarta ou renomeia coluna extra é o adaptador. O motor "
+            "recusa espaço, vírgula, ponto e vírgula, chave, parêntese, "
+            "tabulação, quebra de linha e sinal de igual."
+        )
