@@ -11,6 +11,7 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 - **Comment on an issue**: `gh issue comment <number> --body "..."`
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: `gh issue close <number> --comment "..."`
+- **Close from a PR**: write `Closes #<number>` in the PR body — in English, and nowhere else. GitHub only honours English keywords (`close`/`closes`/`closed`, `fix`/`fixes`/`fixed`, `resolve`/`resolves`/`resolved`). The rest of this repo is written in pt-BR, so **`Fecha #N` reads like a closing keyword and does nothing**: it is why #22, #27 and #44 stayed open after their PRs merged and had to be closed by hand. The keyword must also be in the PR's **body or title**, not only in a commit message of a squashed branch, and it closes nothing when the PR targets a branch other than the default one.
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
