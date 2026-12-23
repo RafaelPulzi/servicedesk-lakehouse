@@ -177,6 +177,59 @@ def test_o_readme_condiciona_a_promessa_de_nao_escrever_codigo():
     """
     readme = io.open(RAIZ / "README.md", encoding="utf-8").read()
     assert "you may not need to write anything at all" not in readme
-    inicio = readme.index("adapters/csv_files.py")
-    trecho = readme[inicio : inicio + 600]
-    assert "already carry the contract" in trecho
+    # A condição vive no bloco do caminho sem código (issue #52), que é onde o
+    # leitor a encontra antes de decidir — e não numa ressalva solta.
+    assert "already carries the contract's 16 field names" in readme
+
+
+# --- o caminho sem código (issue #52) --------------------------------------
+BLOCO_SEM_CODIGO = "### Before you write anything: does your source export CSV?"
+
+
+def test_o_bloco_sem_codigo_vem_antes_de_escreva_seu_adaptador():
+    """A posição É a decisão da issue #52.
+
+    O caminho sem código já era mencionado antes — como terceiro item de uma
+    lista dentro do passo "escreva seu adaptador", ou seja, depois da frase que
+    mais assusta. Se numa reescrita futura o bloco escorregar para depois do
+    passo 1, ele volta a ser o que este ticket existiu para consertar.
+    """
+    readme = io.open(RAIZ / "README.md", encoding="utf-8").read()
+    bloco = readme.index(BLOCO_SEM_CODIGO)
+    passo_1 = readme.index("### 1. Write your adapter")
+    assert bloco < passo_1
+
+
+def test_o_bloco_sem_codigo_nomeia_o_caminho_inteiro():
+    """Prometer "sem código" sem dizer o que custa seria a mentira de novo."""
+    readme = io.open(RAIZ / "README.md", encoding="utf-8").read()
+    bloco = readme[readme.index(BLOCO_SEM_CODIGO) : readme.index("### 1. Write your adapter")]
+    for exigencia in ("export_date", "technician_id", "first_response_minutes", "status_map"):
+        assert exigencia in bloco, f"o bloco não diz o que fazer com {exigencia}"
+
+
+def test_a_armadilha_do_reopened_esta_nos_tres_lugares():
+    """README, adaptador e contrato público precisam concordar.
+
+    Quem escreve SQL contra `fact_tickets` lê o contrato, não o README — e é
+    quem mais precisa do aviso, porque recebe o dado sem saber como chegou.
+    """
+    lugares = {
+        "README.md": RAIZ / "README.md",
+        "csv_files.py": RAIZ / "src/servicedesk_pipeline/adapters/csv_files.py",
+        "fact-tickets.md": RAIZ / "docs/contracts/fact-tickets.md",
+    }
+    for nome, caminho in lugares.items():
+        texto = io.open(caminho, encoding="utf-8").read()
+        assert "reopen_rate_pct" in texto, f"{nome} não nomeia a métrica afetada"
+        assert "reopened" in texto, f"{nome} não nomeia o campo"
+
+
+def test_o_contrato_publico_nao_mudou_de_forma():
+    """A ressalva é sobre significado; a coluna continua booleana e não-nula."""
+    contrato = io.open(RAIZ / "docs/contracts/fact-tickets.md", encoding="utf-8").read()
+    linha = next(
+        l for l in contrato.splitlines() if l.startswith("| `reopened` |")
+    )
+    assert "`boolean`" in linha
+    assert linha.rstrip().endswith("| never |")
