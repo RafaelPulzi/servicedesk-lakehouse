@@ -10,7 +10,7 @@
 ![AWS S3](https://img.shields.io/badge/AWS%20S3-storage-569A31?logo=amazons3&logoColor=white)
 ![Databricks](https://img.shields.io/badge/Databricks-job-FF3621?logo=databricks&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-serving-4169E1?logo=postgresql&logoColor=white)
-![pytest](https://img.shields.io/badge/pytest-306%20tests-0A9EDC?logo=pytest&logoColor=white)
+![pytest](https://img.shields.io/badge/pytest-307%20tests-0A9EDC?logo=pytest&logoColor=white)
 ![CI](https://img.shields.io/badge/GitHub%20Actions-CI-2088FF?logo=githubactions&logoColor=white)
 
 </div>
@@ -543,7 +543,7 @@ src/servicedesk_pipeline/
 └── run_pipeline.py      # orchestrator (CLI)
 dashboard/               # Streamlit example (see above)
 sql/gold_models.sql      # documented analytical SQL, mirrors transform_gold
-tests/                   # 306 tests (pytest)
+tests/                   # 307 tests (pytest)
 docs/contracts/          # ⭐ the fact_tickets public contract — read before SQL
 docs/adr/                # architecture decision records
 GLOSSARY.md              # canonical domain vocabulary

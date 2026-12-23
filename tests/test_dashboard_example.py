@@ -385,3 +385,18 @@ def test_a_postura_de_sistema_operacional_esta_no_pyproject():
     assert not any(
         "Windows" in c for c in classifiers
     ), "Declarar Windows contradiz a postura decidida no #53."
+
+
+def test_a_descricao_do_pacote_esta_em_ingles_como_o_resto_da_superficie():
+    """A 2.0.0 passou a superfície pública para inglês; esta era a última
+    sobra. Um pacote que se descreve em português e um repositório que se
+    descreve em inglês são o mesmo projeto contando duas histórias."""
+    import tomllib
+
+    raiz = Path(__file__).resolve().parents[1]
+    cfg = tomllib.loads((raiz / "pyproject.toml").read_text(encoding="utf-8"))
+    descricao = cfg["project"]["description"]
+
+    assert "Service Desk lakehouse" in descricao
+    for palavra in ("chamados", "dados", "para analytics"):
+        assert palavra not in descricao, f"descrição voltou ao português: {palavra!r}"
