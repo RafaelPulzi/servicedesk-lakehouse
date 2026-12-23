@@ -430,3 +430,36 @@ def test_o_teto_de_versao_do_python_esta_declarado():
 
     assert "<3.14" in requer
     assert ">=3.10" in requer
+
+
+def test_o_readme_diz_o_que_foi_e_o_que_nao_foi_validado():
+    """O projeto afirma ser adotável e nunca rodou sobre dado real — nem do
+    autor. Dizer isso é declaração de maturidade, não aviso de limitação: o
+    avaliador certo é respeitado por saber, e afastado por descobrir depois."""
+    raiz = Path(__file__).resolve().parents[1]
+    readme = (raiz / "README.md").read_text(encoding="utf-8")
+
+    inicio = readme.index("## What is verified, and what is not")
+    assert inicio < readme.index("## Adopting it"), (
+        "a declaração precisa vir antes de pedir que o adotante escreva código"
+    )
+    secao = readme[inicio : readme.index("## Adopting it")]
+
+    assert "**Not verified:**" in secao, "só o que foi validado não é honestidade"
+    assert "NDA" in secao, "a origem real não é publicável, e isso se diz"
+    assert "contract_kit.py" in secao, "falta o mecanismo que o adotante usa"
+    for ferramenta in ("Jira", "ServiceNow", "GLPI"):
+        assert ferramenta in secao
+
+
+def test_a_contagem_de_testes_nao_diverge_entre_o_badge_e_a_declaracao():
+    """Dois números sobre a mesma coisa divergem em silêncio."""
+    import re
+
+    raiz = Path(__file__).resolve().parents[1]
+    readme = (raiz / "README.md").read_text(encoding="utf-8")
+
+    do_badge = re.search(r"pytest-(\d+)%20tests", readme)
+    da_secao = re.search(r"\*\*(\d+) tests\*\* on every push", readme)
+    assert do_badge and da_secao, "um dos dois números sumiu do README"
+    assert do_badge.group(1) == da_secao.group(1)
