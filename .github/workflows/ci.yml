@@ -42,3 +42,13 @@ jobs:
           STORAGE_BACKEND: local
           TICKETS_PER_RUN: "2000"
         run: python -m servicedesk_pipeline.run_pipeline --no-postgres
+
+      # O exemplo trabalhado roda a cada push, sobre export que NÃO veio do
+      # simulador: é a única coisa no repositório que prova, em execução, que
+      # um adaptador de adotante atravessa o pipeline inteiro. Se ele quebrar,
+      # o que o README promete deixou de ser verdade.
+      - name: Exemplo trabalhado (adaptador de GLPI)
+        run: |
+          python -m servicedesk_pipeline.run_pipeline \
+            --config examples/glpi/settings.yaml \
+            --steps source bronze silver quality gold

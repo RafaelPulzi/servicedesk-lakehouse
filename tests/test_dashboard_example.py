@@ -294,11 +294,22 @@ def test_o_readme_aponta_as_tres_portas_de_entrada():
         assert caminho in readme, caminho
 
 
-def test_a_versao_do_pacote_e_2_0_0():
-    pyproject = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(
-        encoding="utf-8"
-    )
-    assert 'version = "2.0.0"' in pyproject
+def test_a_versao_maior_do_pacote_e_2():
+    """O que importa fixar é o MAIOR, não o exato.
+
+    `fact_tickets` é contrato público desde a 2.0.0: renomear uma coluna dele é
+    por si só mudança de versão maior (ADR 0006). Então um salto para 3.x tem
+    que ser decisão deliberada, e um teste que afirmasse a versão exata só
+    mediria se alguém lembrou de editá-lo.
+    """
+    import tomllib
+
+    raiz = Path(__file__).resolve().parents[1]
+    cfg = tomllib.loads((raiz / "pyproject.toml").read_text(encoding="utf-8"))
+    maior, menor, *_ = cfg["project"]["version"].split(".")
+
+    assert maior == "2", "subir para 3.x quebra o contrato público — ver ADR 0006"
+    assert menor.isdigit()
 
 
 def test_o_readme_tem_o_passo_a_passo_de_execucao():

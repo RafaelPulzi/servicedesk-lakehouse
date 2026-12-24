@@ -1,0 +1,115 @@
+# Configuração do exemplo trabalhado: exports de GLPI em CSV.
+#
+# É o SEGUNDO arquivo que um adotante escreve (o primeiro é o adaptador), e o
+# último. Rode com:
+#
+#   python -m servicedesk_pipeline.run_pipeline \
+#       --config examples/glpi/settings.yaml \
+#       --steps source bronze silver quality gold
+project: servicedesk-glpi-exemplo
+
+storage:
+  backend: local
+  local_root: ./data/glpi-exemplo
+  # Obrigatório mesmo com backend local: configuração incompleta falha na
+  # validação, antes do Spark, em vez de na hora de escrever.
+  s3:
+    bucket: meu-bucket-lakehouse
+    prefix: servicedesk-glpi
+    region: us-east-1
+  # parquet para o exemplo rodar sem rede: Delta busca JARs no Maven no
+  # primeiro run. Em produção use delta — o formato não muda nada do que vem
+  # abaixo.
+  table_format: parquet
+
+spark:
+  app_name: servicedesk-glpi-exemplo
+  master: "local[*]"
+  shuffle_partitions: 4
+
+source:
+  # A classe do adotante, pelo caminho pontilhado. O núcleo não a conhece.
+  adapter: examples.glpi.adapter:GlpiCsvAdapter
+  options:
+    directory: ./examples/glpi/exports
+    pattern: "chamados_*.csv"
+    delimiter: ";"
+
+marts:
+  extra:
+    # Uma mart adicional, para mostrar que acrescentar é configuração e não
+    # código: o GLPI registra localização, e uma operação com filiais quer
+    # aderência a SLA por unidade.
+    - name: mart_sla_por_unidade
+      sql: |
+        SELECT cycle,
+               site,
+               COUNT(*) AS total_tickets,
+               ROUND(100.0 * AVG(CASE WHEN within_sla THEN 1.0 ELSE 0.0 END), 1) AS pct_within_sla
+        FROM fact_tickets
+        WHERE site IS NOT NULL
+        GROUP BY cycle, site
+
+quality:
+  severity:
+    # O GLPI grava "Data de solução" em chamado cancelado: o técnico cancela e
+    # a ferramenta carimba o instante. O nosso modelo trata cancelado como sem
+    # resolução, e divergência de modelo se DECLARA — não existe flag de linha
+    # de comando para ignorar o gate (ADR 0003).
+    cancelled_without_resolution: warn
+  satisfaction:
+    min: 1
+    max: 5
+
+# A tradução do vocabulário do GLPI para os códigos canônicos. Note que
+# "Resolvido" e "Fechado" são dois status na ferramenta e um só código aqui:
+# a diferença entre eles é de fluxo de trabalho, não de domínio do relatório.
+status_map:
+  Novo: open
+  Em atendimento: in_progress
+  Resolvido: resolved
+  Fechado: resolved
+  Cancelado: cancelled
+
+cycle:
+  anchor: opened
+
+sla_policy:
+  key: priority
+  resolution:
+    default_hours: 72
+    rules:
+      # As prioridades são as do GLPI, não as do adaptador de referência —
+      # é esta lista que define o domínio válido, e o gate a usa.
+      - priority: Muito alta
+        hours: 4
+      - priority: Alta
+        hours: 8
+      - priority: Média
+        hours: 24
+      - priority: Baixa
+        hours: 72
+  first_response:
+    default_hours: 8
+    rules:
+      - priority: Muito alta
+        hours: 1
+      - priority: Alta
+        hours: 2
+      - priority: Média
+        hours: 4
+      - priority: Baixa
+        hours: 8
+
+serving:
+  # O exemplo para na gold: ver o relatório não exige banco. As chaves abaixo
+  # continuam obrigatórias mesmo desligadas — configuração incompleta falha na
+  # validação, não na hora de conectar.
+  postgres:
+    enabled: false
+    host: localhost
+    port: 5432
+    database: servicedesk
+    user: servicedesk
+    password: servicedesk
+    schema: gold

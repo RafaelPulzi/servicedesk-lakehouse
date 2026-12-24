@@ -10,7 +10,7 @@
 ![AWS S3](https://img.shields.io/badge/AWS%20S3-storage-569A31?logo=amazons3&logoColor=white)
 ![Databricks](https://img.shields.io/badge/Databricks-job-FF3621?logo=databricks&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-serving-4169E1?logo=postgresql&logoColor=white)
-![pytest](https://img.shields.io/badge/pytest-311%20tests-0A9EDC?logo=pytest&logoColor=white)
+![pytest](https://img.shields.io/badge/pytest-329%20tests-0A9EDC?logo=pytest&logoColor=white)
 ![CI](https://img.shields.io/badge/GitHub%20Actions-CI-2088FF?logo=githubactions&logoColor=white)
 
 </div>
@@ -133,7 +133,7 @@ that are absent more often than present.
 
 **Verified:**
 
-- **311 tests** on every push, in a hermetic CI that writes Parquet and reaches
+- **329 tests** on every push, in a hermetic CI that writes Parquet and reaches
   no network and no database.
 - The pipeline end to end over simulated exports — source through bronze,
   silver, the quality gate, gold and the marts — plus the dashboard serving.
@@ -143,13 +143,17 @@ that are absent more often than present.
   required touching the core, the protocol would have been wrong.
 - The walk from an empty folder to a serving lakehouse, **measured** rather than
   assumed: about two and a half minutes, on Linux.
+- A **third adapter, for GLPI-shaped exports**, running end to end on every
+  push over files the simulator did not produce
+  ([`examples/glpi/`](examples/glpi/)).
 
 **Not verified:**
 
 - **No export from a real commercial tool has ever passed through here.** No
-  Jira, no ServiceNow, no GLPI. What has been tested is a hand-built CSV shaped
-  like a GLPI export — enough to find where the journey breaks, not enough to
-  call the integration proven.
+  Jira, no ServiceNow, no GLPI instance. The worked example reproduces a GLPI
+  export's *shape* faithfully, and its data is generated — enough to prove the
+  path works and to show where the decisions live, not enough to call the
+  integration proven against a live installation.
 - **No production run.** Nobody, the author included, operates this against a
   live Service Desk.
 - **The WSL path is documented but not exercised first-hand.** The Windows
@@ -204,6 +208,34 @@ spreadsheet work and configuration, no code:
 
 Everything else about your source — an API, a database, pagination, joining two
 tables — is the next section.
+
+### See one first: a GLPI export, end to end
+
+Before writing anything, read the one that already exists.
+[`examples/glpi/`](examples/glpi/) is a worked example over three monthly GLPI
+exports — real column names, Portuguese status vocabulary, duration stamped on
+cancelled tickets. It is a **hypothetical operation**, generated data and
+invented technicians, but the shape is how a GLPI export actually arrives.
+
+```bash
+python -m servicedesk_pipeline.run_pipeline \
+    --config examples/glpi/settings.yaml \
+    --steps source bronze silver quality gold
+```
+
+Under twenty seconds, no network, no database. **It runs on every push to this
+repository**, so the walkthrough's numbers are read from a real run rather than
+estimated — and it is the only thing here that proves, in execution, that an
+adopter's adapter crosses the whole pipeline.
+
+What it shows that prose cannot: the twelve renames are mechanical, and the
+**four derivations are the job** — `export_date` from the file name, `reopened`
+from a count, `first_response_minutes` from a timestamp difference,
+`technician_id` from the technician's name, each with its honest caveat. It also
+declares a model divergence (GLPI stamps a resolution time on cancelled tickets)
+and you can watch the quality gate report it.
+
+→ **[Read the walkthrough](examples/glpi/README.md)**
 
 ### 1. Write your adapter
 
@@ -606,9 +638,10 @@ src/servicedesk_pipeline/
 ├── reconstruct.py       # rebuild a past cycle's edition
 ├── load_postgres.py     # gold -> PostgreSQL (serving)
 └── run_pipeline.py      # orchestrator (CLI)
+examples/glpi/           # ⭐ worked example: a GLPI adapter, run by CI
 dashboard/               # Streamlit example (see above)
 sql/gold_models.sql      # documented analytical SQL, mirrors transform_gold
-tests/                   # 311 tests (pytest)
+tests/                   # 329 tests (pytest)
 docs/contracts/          # ⭐ the fact_tickets public contract — read before SQL
 docs/adr/                # architecture decision records
 GLOSSARY.md              # canonical domain vocabulary

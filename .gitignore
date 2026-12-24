@@ -2,6 +2,8 @@
 data/
 *.jsonl
 *.csv
+# ...menos os exports do exemplo trabalhado, que SÃO o exemplo.
+!examples/glpi/exports/*.csv
 
 # Python
 __pycache__/
