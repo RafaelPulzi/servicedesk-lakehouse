@@ -31,7 +31,8 @@ python -m servicedesk_pipeline.run_pipeline \
 ```
 
 No network, no database, no credentials: the example writes Parquet to
-`./data/glpi-exemplo/`. It takes about **17 seconds**.
+`./data/glpi-exemplo/`, and finishes in **under 20 seconds** (16.6s and 19.6s
+on the two CI runs measured so far).
 
 ## What you have to write, and what you do not
 

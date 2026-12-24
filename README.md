@@ -223,7 +223,7 @@ python -m servicedesk_pipeline.run_pipeline \
     --steps source bronze silver quality gold
 ```
 
-Seventeen seconds, no network, no database. **It runs on every push to this
+Under twenty seconds, no network, no database. **It runs on every push to this
 repository**, so the walkthrough's numbers are read from a real run rather than
 estimated — and it is the only thing here that proves, in execution, that an
 adopter's adapter crosses the whole pipeline.
